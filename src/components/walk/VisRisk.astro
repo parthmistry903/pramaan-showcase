@@ -1,0 +1,361 @@
+---
+// Step 3 · Risk: the calibrated 29%, its tier on a 0–100% scale, 29 in 100 as an icon array, and the five TreeSHAP
+// reasons as diverging bars around a centre axis.
+import s35 from "../../data/survey35.json";
+import model from "../../data/model.json";
+import { pct, int } from "../../lib/format";
+
+const r = s35.risk;
+const p = r.probability;
+const filled = Math.round(p * 100);
+const lo = model.tiers.MEDIUM * 100; // 15
+const hi = model.tiers.HIGH * 100; // 40
+const max = 0.75; // leaves room for the value label beside the longest bar
+const signed = (v: number) => `${v < 0 ? "−" : "+"}${Math.abs(v).toFixed(2)}`;
+const reasons = r.reasons.map((x) => ({
+  ...x,
+  w: (Math.abs(x.contribution) / max) * 50,
+  up: x.contribution > 0,
+  label: signed(x.contribution),
+}));
+---
+
+<div class="risk" data-vis="risk">
+  <div class="top">
+    <div class="headline">
+      <p class="big">
+        <span class="stat num" data-pct>{pct(p)}</span>
+        <span class="tier tier-medium">Medium risk</span>
+      </p>
+      <p class="small muted">chance of a dispute</p>
+
+      <div class="scale" role="img" aria-label={`Scale from 0 to 100%: low under ${lo}%, medium from ${lo}%, high from ${hi}%. Survey 35 sits at ${pct(p, 1)}.`}>
+        <div class="zones">
+          <span class="z z-low" style={`width: ${lo}%`} />
+          <span class="z z-med" style={`width: ${hi - lo}%`} />
+          <span class="z z-high" style={`width: ${100 - hi}%`} />
+        </div>
+        <div class="runner" style={`--at: ${p * 100}%`}>
+          <span class="pin"><span class="pin-label num">{pct(p, 1)}</span></span>
+        </div>
+        <div class="zone-labels" aria-hidden="true">
+          <span style={`left: 0`}>Low</span>
+          <span style={`left: ${lo}%`}><span class="num">{lo}%</span> Medium</span>
+          <span style={`left: ${hi}%`}><span class="num">{hi}%</span> High</span>
+          <span class="end num" style="right: 0">100%</span>
+        </div>
+      </div>
+    </div>
+
+    <figure class="icons">
+      <div class="array" role="img" aria-label={`${filled} of 100 dots filled`}>
+        {Array.from({ length: 100 }, (_, i) => <span class:list={["ic", { on: i < filled }]} />)}
+      </div>
+      <figcaption class="caption"><span class="num text">{filled}</span> in 100</figcaption>
+    </figure>
+  </div>
+
+  <div class="shap">
+    <div class="shap-head" aria-hidden="true">
+      <span>The five facts that moved it most</span>
+      <span class="dirs"><span>← lowers risk</span><span>raises risk →</span></span>
+    </div>
+    <ul class="reasons" role="list">
+      {
+        reasons.map((x) => (
+          <li class="reason">
+            <div class="reason-text">
+              <p>{x.text}</p>
+              {x.evidence.length > 0 && (
+                <p class="ev">
+                  {x.evidence.map((e) => (
+                    <span class="id-chip">{e}</span>
+                  ))}
+                </p>
+              )}
+            </div>
+            <div class="track" aria-label={`${x.up ? "Raises" : "Lowers"} the log-odds by ${x.label.slice(1)}`} role="img">
+              <span class="axis" />
+              <span class:list={["bar", x.up ? "up" : "down"]} style={`width: ${x.w}%`} />
+              <span class:list={["val", "num", x.up ? "up" : "down"]} style={`--w: ${x.w}%`}>
+                {x.label}
+              </span>
+            </div>
+          </li>
+        ))
+      }
+    </ul>
+    <p class="caption">Each bar is a fact's push on the log-odds of a dispute (TreeSHAP). Model {r.model_version}.</p>
+  </div>
+
+  <p class="unclear small">
+    <span class="tier tier-unclear">Unclear</span>
+    <span>Too little evidence? Pramaan answers UNCLEAR and sends the parcel to an advocate. <span class="num">{int(model.data.abstained)}</span> of 10,000 parcels get that answer.</span>
+  </p>
+</div>
+
+<style>
+  .risk {
+    display: grid;
+    gap: var(--s-5);
+  }
+  .risk > * {
+    min-width: 0;
+  }
+  .top {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: var(--s-8);
+    align-items: start;
+  }
+  .big {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--s-2) var(--s-4);
+  }
+  .big .stat {
+    font-size: clamp(3rem, 2rem + 3vw, 4.5rem);
+    min-width: 2.4ch;
+  }
+  .headline > .small {
+    margin-top: var(--s-1);
+  }
+
+  .scale {
+    position: relative;
+    margin-top: var(--s-5);
+    padding-top: 26px;
+  }
+  .zones {
+    display: flex;
+    gap: 2px;
+    height: 8px;
+  }
+  .z {
+    height: 100%;
+  }
+  .z-low {
+    border-radius: 4px 0 0 4px;
+    background: color-mix(in oklab, var(--risk-low) 40%, transparent);
+  }
+  .z-med {
+    background: color-mix(in oklab, var(--risk-medium) 55%, transparent);
+  }
+  .z-high {
+    border-radius: 0 4px 4px 0;
+    background: color-mix(in oklab, var(--risk-high) 38%, transparent);
+  }
+  .runner {
+    position: absolute;
+    top: 0;
+    right: 0;
+    left: 0;
+    height: 42px;
+    transform: translateX(var(--at));
+    pointer-events: none;
+  }
+  .pin {
+    position: absolute;
+    top: 20px;
+    left: -1px;
+    width: 2px;
+    height: 20px;
+    border-radius: 1px;
+    background: var(--text);
+    box-shadow: 0 0 0 2px #191512;
+  }
+  .pin-label {
+    position: absolute;
+    bottom: calc(100% + 4px);
+    left: 50%;
+    color: var(--text);
+    font-size: var(--text-label);
+    font-weight: 600;
+    white-space: nowrap;
+    transform: translateX(-50%);
+  }
+  .zone-labels {
+    position: relative;
+    height: 20px;
+    margin-top: var(--s-2);
+    color: var(--text-3);
+    font-size: 0.75rem;
+  }
+  .zone-labels span {
+    position: absolute;
+    top: 0;
+    white-space: nowrap;
+  }
+  .zone-labels span .num {
+    position: static;
+    color: var(--text-4);
+  }
+
+  .icons {
+    display: grid;
+    gap: var(--s-2);
+    justify-items: start;
+  }
+  .array {
+    display: grid;
+    grid-template-columns: repeat(10, 11px);
+    gap: 5px;
+  }
+  .ic {
+    width: 11px;
+    height: 11px;
+    border: 1.5px solid var(--line-3);
+    border-radius: 50%;
+  }
+  .ic.on {
+    border-color: var(--risk-medium);
+    background: var(--risk-medium);
+  }
+
+  .shap {
+    display: grid;
+    gap: var(--s-2);
+    padding-top: var(--s-4);
+    border-top: 1px solid var(--line);
+  }
+  .shap-head {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 44%;
+    gap: var(--s-5);
+    color: var(--text-3);
+    font-size: var(--text-label);
+    font-weight: 500;
+  }
+  .dirs {
+    display: flex;
+    justify-content: space-between;
+    color: var(--text-4);
+    font-weight: 400;
+  }
+  .reasons {
+    display: grid;
+    margin: 0;
+  }
+  .reason {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 44%;
+    gap: var(--s-5);
+    align-items: center;
+    padding: 5px 0;
+    border-bottom: 1px solid var(--line);
+  }
+  .reason-text {
+    display: grid;
+    gap: 4px;
+    color: var(--text-2);
+    font-size: var(--text-label);
+    line-height: 1.4;
+  }
+  .ev {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px;
+  }
+  .ev .id-chip {
+    min-height: 1.3rem;
+    font-size: 0.6875rem;
+  }
+  .track {
+    position: relative;
+    height: 26px;
+  }
+  .axis {
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    left: 50%;
+    width: 1px;
+    background: var(--chart-axis);
+  }
+  .bar {
+    position: absolute;
+    top: 8px;
+    height: 10px;
+  }
+  .bar.up {
+    left: 50%;
+    border-radius: 0 3px 3px 0;
+    background: var(--risk-high);
+    transform-origin: left;
+  }
+  .bar.down {
+    right: 50%;
+    border-radius: 3px 0 0 3px;
+    background: var(--risk-low);
+    transform-origin: right;
+  }
+  .val {
+    position: absolute;
+    top: 4px;
+    color: var(--text);
+    font-size: var(--text-label);
+    font-weight: 600;
+    line-height: 18px;
+  }
+  .val.up {
+    left: calc(50% + var(--w) + 6px);
+  }
+  .val.down {
+    right: calc(50% + var(--w) + 6px);
+  }
+
+  .unclear {
+    display: flex;
+    gap: var(--s-3);
+    align-items: flex-start;
+    color: var(--text-3);
+  }
+  .unclear .tier {
+    flex: none;
+    margin-top: -2px;
+  }
+
+  @container (max-width: 520px) {
+    .top {
+      grid-template-columns: minmax(0, 1fr);
+      gap: var(--s-6);
+    }
+    .icons {
+      grid-template-columns: auto 1fr;
+      align-items: end;
+      gap: var(--s-4);
+    }
+    .shap-head {
+      grid-template-columns: minmax(0, 1fr);
+      gap: var(--s-1);
+    }
+    .reason {
+      grid-template-columns: minmax(0, 1fr);
+      gap: var(--s-2);
+      padding: 10px 0;
+    }
+    .unclear {
+      flex-direction: column;
+    }
+  }
+</style>
+
+<script>
+  import { enter, stagger, onStep, tween, easeSpring, EASE_IN_OUT } from "../../lib/walk-anim";
+
+  document.querySelectorAll<HTMLElement>('[data-vis="risk"]').forEach((root) => {
+    const num = root.querySelector<HTMLElement>("[data-pct]")!;
+    const to = Number.parseFloat(num.textContent ?? "0");
+    onStep(root, () => {
+      const q = (s: string) => root.querySelectorAll<HTMLElement>(s);
+      tween(num, to, (n) => `${Math.round(n)}%`, 1000, 0, 100);
+      enter(root.querySelector(".tier-medium")!, { opacity: 0, transform: "scale(0.8)" }, { delay: 900, easing: easeSpring() });
+      enter(root.querySelector(".runner")!, { transform: "translateX(0)" }, { duration: 1000, delay: 100, easing: EASE_IN_OUT });
+      stagger(q(".ic.on"), { opacity: 0, transform: "scale(0.3)" }, 12, { duration: 260, delay: 200 });
+      stagger(q(".bar"), { transform: "scaleX(0)" }, 120, { duration: 550, delay: 700 });
+      stagger(q(".val"), { opacity: 0 }, 120, { duration: 300, delay: 1000 });
+      stagger(q(".reason-text"), { opacity: 0, transform: "translateY(6px)" }, 120, { delay: 600 });
+    });
+  });
+</script>

@@ -1,0 +1,559 @@
+---
+// 01 · The problem: five records that disagree, in the rule engine's own words, and the cost of checking by hand.
+// Desktop draws a record board (records across, contradictions down, a connector under the two records at odds);
+// below 1024px each contradiction is a card.
+import SectionHead from "../SectionHead.astro";
+import flags from "../../data/flags.json";
+import { PROBLEM } from "../../data/facts";
+
+const records = [
+  { title: "7/12 extract", sub: "Revenue department: who holds the land today", short: "7/12" },
+  { title: "Sale deeds", sub: "Sub-Registrar: every transfer, oldest first", short: "Deeds" },
+  { title: "Encumbrance Certificate", sub: "Sub-Registrar: loans registered on the land", short: "EC" },
+  { title: "CERSAI", sub: "Central registry: bank charges, some never in the EC", short: "CERSAI" },
+  { title: "Survey map", sub: "Land records department: the parcel's shape and area", short: "Survey map" },
+];
+
+// [record column a, record column b]; a === b means two documents inside one record
+const rows = [
+  { code: "BROKEN_LINK", lead: "A seller who didn't own the land", cols: [1, 1] },
+  { code: "ROR_MISMATCH", lead: "A 7/12 that still names the old owners", cols: [0, 1] },
+  { code: "LIEN_MISMATCH", lead: "A bank loan the EC never shows", cols: [2, 3] },
+  { code: "EXCLUDED_HEIR", lead: "An heir left out of a partition", cols: [1, 1] },
+  { code: "AREA_VARIANCE", lead: "A map and a record that disagree on size", cols: [4, 0] },
+].map((r) => {
+  const f = flags.find((x) => x.code === r.code)!;
+  // Split the engine's sentence around its record IDs, so each ID can be set as evidence
+  const ids = f.evidence.filter((id) => f.detail.includes(id));
+  const parts = ids.length ? f.detail.split(new RegExp(`(${ids.join("|")})`)) : [f.detail];
+  const [a, b] = r.cols;
+  return {
+    ...r,
+    parts: parts.map((t) => ({ t, id: ids.includes(t) })),
+    place: `${f.village} · Survey ${f.survey_no}`,
+    tier: f.severity === "HIGH" ? "high" : "medium",
+    tierName: f.severity === "HIGH" ? "High" : "Medium",
+    from: Math.min(a, b),
+    to: Math.max(a, b),
+    same: a === b,
+    pair: a === b ? `${records[a].short} ↔ ${records[a].short}` : `${records[a].short} ↔ ${records[b].short}`,
+  };
+});
+
+const costs = [
+  { value: PROBLEM.computerized, label: "of India's land records are computerized" },
+  { value: `${PROBLEM.autoMutationStates} states`, label: "update the 7/12 automatically after a sale" },
+  { value: PROBLEM.titleSearchCost, label: `for a lawyer's 30-year title search, which takes ${PROBLEM.titleSearchTime}` },
+];
+---
+
+<section class="section problem" id="problem" aria-labelledby="problem-title">
+  <div class="container">
+    <SectionHead
+      index="01"
+      label="The problem"
+      id="problem-title"
+      title="The money moves before anyone reads the records."
+      lede="An Indian land deal starts with the bayana, earnest money that locks the price. Buyers often pay it before anyone has read the land's thirty-year history, and that history is spread across five records that disagree more often than buyers expect."
+    />
+
+    <figure class="board" data-board>
+      <div class="board-head" aria-hidden="true">
+        <span class="board-corner">Five records</span>
+        {
+          records.map((r, i) => (
+            <div class="rec" style={`--c: ${i}`}>
+              <span class="rec-title">{r.title}</span>
+              <span class="rec-sub">{r.sub}</span>
+            </div>
+          ))
+        }
+      </div>
+
+      <ol class="rows" role="list">
+        {
+          rows.map((r, i) => (
+            <li class="row" style={`--r: ${i}`}>
+              <div class="row-text">
+                <p class="row-pair" aria-hidden="true">
+                  <span class="chip">{r.pair.split(" ↔ ")[0]}</span>
+                  <span class="pair-sep">↔</span>
+                  <span class="chip">{r.pair.split(" ↔ ")[1]}</span>
+                </p>
+                <h3 class="row-lead">{r.lead}</h3>
+                <p class="row-engine">
+                  {r.parts.map((p) => (p.id ? <span class="id-chip">{p.t}</span> : p.t))}
+                </p>
+                <p class="row-meta">
+                  <span>{r.place}</span>
+                  <span class={`tier tier-${r.tier}`}>{r.tierName}</span>
+                </p>
+              </div>
+              <div
+                class:list={["row-link", `link-${r.tier}`, { same: r.same }]}
+                style={`--a: ${r.from}; --b: ${r.to}`}
+                aria-hidden="true"
+              >
+                {r.same ? (
+                  <svg class="arc" viewBox="0 0 56 20" width="56" height="20">
+                    <path d="M8 19 C 12 2, 44 2, 48 19" pathLength="1" />
+                  </svg>
+                ) : (
+                  <span class="line" />
+                )}
+                {records.map((_, k) => (
+                  <i class="guide" style={`--k: ${k}`} />
+                ))}
+                <span class="dot dot-a" />
+                <span class="dot dot-b" />
+              </div>
+            </li>
+          ))
+        }
+      </ol>
+      <figcaption class="caption board-caption">
+        Grey sentences are the rule engine's own words about parcels in Pramaan's synthetic world.
+      </figcaption>
+    </figure>
+
+    <div class="cost">
+      <h3 class="sr-only">The cost of checking by hand</h3>
+      <ul class="cost-row" role="list">
+        {
+          costs.map((c, i) => (
+            <li class="cost-cell" data-reveal style={`--i: ${i}`}>
+              <p class="stat cost-value">{c.value}</p>
+              <p class="small muted">{c.label}</p>
+            </li>
+          ))
+        }
+      </ul>
+      <p class="caption cost-note" data-reveal style="--i: 3">
+        Figures as cited in Pramaan's specification (Department of Land Resources: DILRMP-MIS 4.0 and the 2025 Quality
+        Evaluation Study).
+      </p>
+    </div>
+
+    <div class="bridge" data-reveal>
+      <p class="h3 bridge-line">Pramaan reads all five records and answers three questions.</p>
+      <ul class="bridge-links" role="list">
+        <li><a class="btn btn-sm" href="#walkthrough">Is the title chain clean?</a></li>
+        <li><a class="btn btn-sm" href="#walkthrough">How likely is a dispute?</a></li>
+        <li><a class="btn btn-sm" href="#walkthrough">What should the bayana cost?</a></li>
+      </ul>
+    </div>
+  </div>
+</section>
+
+<style>
+  .board {
+    margin: 0;
+  }
+
+  .board-head {
+    display: none;
+  }
+
+  .rows {
+    display: grid;
+    gap: var(--s-4);
+    margin: 0;
+  }
+
+  /* Phones and tablets: each contradiction is a card */
+  .row {
+    padding: var(--s-6);
+    border: 1px solid var(--line-2);
+    border-radius: var(--r-lg);
+    background: var(--surface);
+    box-shadow: var(--shadow-1);
+  }
+
+  .row-text {
+    display: grid;
+    gap: var(--s-2);
+  }
+
+  .row-pair {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--s-2);
+    margin-bottom: var(--s-2);
+  }
+
+  .pair-sep {
+    color: var(--text-4);
+  }
+
+  .row-lead {
+    color: var(--text);
+    font-size: var(--text-h4);
+    font-weight: 600;
+    line-height: 1.3;
+    letter-spacing: -0.012em;
+  }
+
+  .row-engine {
+    color: var(--text-3);
+    font-size: var(--text-small);
+    line-height: 1.7;
+    text-wrap: pretty;
+  }
+
+  .row-engine .id-chip {
+    min-height: 1.4rem;
+    margin-inline: 0.1em;
+    vertical-align: 0.05em;
+  }
+
+  .row-meta {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--s-2) var(--s-4);
+    margin-top: var(--s-1);
+    color: var(--text-3);
+    font-size: var(--text-label);
+  }
+
+  .row-link {
+    display: none;
+  }
+
+  .board-caption {
+    margin-top: var(--s-5);
+  }
+
+  /* Desktop: the record board */
+  @media (min-width: 1024px) {
+    .board {
+      --lead: minmax(340px, 2.1fr);
+      --cols: repeat(5, minmax(0, 1fr));
+      position: relative;
+    }
+
+    .board-head,
+    .row {
+      display: grid;
+      grid-template-columns: var(--lead) var(--cols);
+      column-gap: var(--s-3);
+    }
+
+    .board-head {
+      position: sticky;
+      top: calc(var(--nav-h) - 1px);
+      z-index: 2;
+      align-items: stretch;
+      padding-block: var(--s-3) var(--s-4);
+      background: var(--bg);
+    }
+
+    .board-corner {
+      align-self: end;
+      padding-bottom: var(--s-2);
+      color: var(--text-3);
+      font-size: var(--text-label);
+      font-weight: 500;
+    }
+
+    .rec {
+      display: grid;
+      align-content: start;
+      gap: var(--s-1);
+      padding: var(--s-3) var(--s-4);
+      border: 1px solid var(--line-2);
+      border-radius: var(--r-md);
+      background: var(--surface);
+      box-shadow: var(--shadow-1);
+    }
+
+    .rec-title {
+      color: var(--text);
+      font-size: var(--text-small);
+      font-weight: 600;
+      line-height: 1.25;
+    }
+
+    .rec-sub {
+      color: var(--text-3);
+      font-size: 0.75rem;
+      line-height: 1.4;
+    }
+
+    .rows {
+      gap: 0;
+    }
+
+    .row {
+      position: relative;
+      align-items: center;
+      padding: var(--s-6) 0;
+      border: 0;
+      border-top: 1px solid var(--line);
+      border-radius: 0;
+      background: none;
+      box-shadow: none;
+    }
+
+    .row:last-child {
+      border-bottom: 1px solid var(--line);
+    }
+
+    .row-pair {
+      display: none;
+    }
+
+    .row-text {
+      padding-right: var(--s-6);
+    }
+
+    /* The connector spans the five record columns; dots sit at column centres */
+    .row-link {
+      display: block;
+      position: relative;
+      grid-column: 2 / -1;
+      align-self: stretch;
+      --col: calc((100% + var(--s-3)) / 5);
+      --x-a: calc(var(--col) * var(--a) + (var(--col) - var(--s-3)) / 2);
+      --x-b: calc(var(--col) * var(--b) + (var(--col) - var(--s-3)) / 2);
+      color: var(--tier-ink);
+    }
+
+    .link-high {
+      --tier-ink: var(--risk-high);
+    }
+    .link-medium {
+      --tier-ink: var(--risk-medium);
+    }
+
+    .dot {
+      position: absolute;
+      top: 50%;
+      width: 11px;
+      height: 11px;
+      margin: -5.5px 0 0 -5.5px;
+      border-radius: 50%;
+      background: currentColor;
+      box-shadow: 0 0 0 4px var(--bg);
+    }
+
+    .dot-a {
+      left: var(--x-a);
+    }
+    .dot-b {
+      left: var(--x-b);
+    }
+
+    .same .dot-a {
+      left: calc(var(--x-a) - 20px);
+    }
+    .same .dot-b {
+      left: calc(var(--x-a) + 20px);
+    }
+
+    .line {
+      position: absolute;
+      top: 50%;
+      left: var(--x-a);
+      width: calc(var(--x-b) - var(--x-a));
+      height: 1.5px;
+      margin-top: -0.75px;
+      background: currentColor;
+      transform-origin: 0 50%;
+    }
+
+    .arc {
+      position: absolute;
+      top: 50%;
+      left: calc(var(--x-a) - 28px);
+      margin-top: -19px;
+      overflow: visible;
+    }
+
+    .arc path {
+      fill: none;
+      stroke: currentColor;
+      stroke-width: 1.5;
+      stroke-dasharray: 1;
+      stroke-dashoffset: 0;
+    }
+
+    /* Column guides, drawn per row so they stay behind the dots */
+    .guide {
+      position: absolute;
+      inset: calc(-1 * var(--s-6)) auto;
+      left: calc(var(--col) * var(--k) + (var(--col) - var(--s-3)) / 2);
+      width: 1px;
+      background: var(--line);
+    }
+
+    .line,
+    .arc,
+    .dot {
+      z-index: 1;
+    }
+
+    /* Motion, once in view: headers fade up, then row by row the connector draws and the text fades in */
+    :global(.js) .board .rec,
+    :global(.js) .board .row-text,
+    :global(.js) .board .dot {
+      opacity: 0;
+    }
+
+    :global(.js) .board .rec {
+      transform: translateY(10px);
+      transition:
+        opacity var(--dur-3) var(--ease-out),
+        transform var(--dur-3) var(--ease-out);
+      transition-delay: calc(var(--c) * 60ms);
+    }
+
+    :global(.js) .board .row-text {
+      transform: translateY(8px);
+      transition:
+        opacity 500ms var(--ease-out),
+        transform 500ms var(--ease-out);
+      transition-delay: calc(400ms + var(--r) * 180ms);
+    }
+
+    :global(.js) .board .dot {
+      transform: scale(0.4);
+      transition:
+        opacity 240ms var(--ease-out),
+        transform 360ms var(--ease-spring);
+    }
+
+    :global(.js) .board .dot-a {
+      transition-delay: calc(400ms + var(--r) * 180ms);
+    }
+
+    :global(.js) .board .dot-b {
+      transition-delay: calc(860ms + var(--r) * 180ms);
+    }
+
+    :global(.js) .board .line {
+      transform: scaleX(0);
+      transition: transform 500ms var(--ease-in-out) calc(420ms + var(--r) * 180ms);
+    }
+
+    :global(.js) .board .arc path {
+      stroke-dashoffset: 1;
+      transition: stroke-dashoffset 500ms var(--ease-in-out) calc(420ms + var(--r) * 180ms);
+    }
+
+    :global(.js) .board.is-on .rec,
+    :global(.js) .board.is-on .row-text,
+    :global(.js) .board.is-on .dot {
+      opacity: 1;
+      transform: none;
+    }
+
+    :global(.js) .board.is-on .line {
+      transform: none;
+    }
+
+    :global(.js) .board.is-on .arc path {
+      stroke-dashoffset: 0;
+    }
+  }
+
+  /* Small laptops: a narrower lead column and tighter record cards */
+  @media (min-width: 1024px) and (max-width: 1199px) {
+    .board {
+      --lead: minmax(250px, 1.35fr);
+    }
+    .rec {
+      padding: var(--s-3);
+    }
+    .rec-title {
+      font-size: var(--text-label);
+    }
+    .rec-sub {
+      font-size: 0.6875rem;
+    }
+  }
+
+  /* The cost of checking by hand: three numbers split by hairlines */
+  .cost {
+    margin-top: clamp(var(--s-16), 8vw, var(--s-24));
+  }
+
+  .cost-row {
+    display: grid;
+    margin: 0;
+  }
+
+  .cost-cell {
+    display: grid;
+    gap: var(--s-3);
+    padding: var(--s-6) 0;
+    border-top: 1px solid var(--line-2);
+  }
+
+  .cost-cell .small {
+    max-width: 30ch;
+  }
+
+  .cost-value {
+    font-size: clamp(2rem, 1.5rem + 2vw, 3.25rem);
+    white-space: nowrap;
+  }
+
+  .cost-note {
+    max-width: 70ch;
+    margin-top: var(--s-4);
+  }
+
+  @media (min-width: 820px) {
+    .cost-row {
+      grid-template-columns: 1fr 1fr 1.35fr;
+      border-top: 1px solid var(--line-2);
+    }
+    .cost-cell {
+      padding: var(--s-8) var(--s-8) var(--s-6);
+      border-top: 0;
+      border-left: 1px solid var(--line-2);
+    }
+    .cost-cell:first-child {
+      padding-left: 0;
+      border-left: 0;
+    }
+  }
+
+  /* The bridge to the walkthrough */
+  .bridge {
+    display: grid;
+    justify-items: center;
+    gap: var(--s-6);
+    margin-top: clamp(var(--s-16), 8vw, var(--s-24));
+    text-align: center;
+  }
+
+  .bridge-line {
+    max-width: 24ch;
+    color: var(--text);
+  }
+
+  .bridge-links {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: var(--s-3);
+    margin: 0;
+  }
+
+  @media (max-width: 480px) {
+    .bridge-links .btn {
+      min-height: 2.75rem;
+    }
+  }
+</style>
+
+<script>
+  import { onceInView, reducedMotion } from "../../lib/motion";
+
+  const board = document.querySelector<HTMLElement>("[data-board]")!;
+  if (reducedMotion()) board.classList.add("is-on");
+  else onceInView(board, () => board.classList.add("is-on"), 0.2);
+</script>

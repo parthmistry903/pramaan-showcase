@@ -1,0 +1,26 @@
+{
+  "name": "pramaan-showcase",
+  "type": "module",
+  "version": "1.0.0",
+  "private": true,
+  "description": "The one-page showcase for Pramaan, title-risk intelligence for Indian land records.",
+  "scripts": {
+    "dev": "astro dev",
+    "build": "astro build",
+    "preview": "astro preview",
+    "check": "astro check"
+  },
+  "engines": {
+    "node": ">=22"
+  },
+  "dependencies": {
+    "@fontsource-variable/mona-sans": "^5.3.1",
+    "@fontsource/ibm-plex-mono": "^5.3.2",
+    "@fontsource/noto-sans-devanagari": "^5.3.2",
+    "astro": "^7.5.2"
+  },
+  "devDependencies": {
+    "@astrojs/check": "^0.9.12",
+    "typescript": "^6.0.3"
+  }
+}

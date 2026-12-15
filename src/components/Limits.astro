@@ -1,0 +1,75 @@
+---
+// 05 · Limits: what Pramaan doesn't do yet, said plainly. A hairline-ruled list, no cards, no icons.
+import SectionHead from "./SectionHead.astro";
+
+const limits = [
+  {
+    title: "The world is synthetic.",
+    body: "A deterministic generator plants defects at published rates, CAG's 7.77% failed transfers among them, so every rule can be scored against ground truth. Real court and registry data is the model's next step.",
+  },
+  {
+    title: "A cure can raise a score.",
+    body: "Doing every cure lowers the score on 94.8% of curable parcels. On 140 of 2,910 it rises slightly, because the trees learned interactions from noisy labels. The model card measures this after every training run, the what-if panel says so on the spot, and monotone constraints are the next model version.",
+  },
+  {
+    title: "Calibration sits at the sampling floor.",
+    body: "On 375 scored gold parcels, a perfectly calibrated model would average an ECE of 0.051. 0.046 is as tight as this sample can show; a larger gold set will tighten it.",
+  },
+  {
+    title: "It's built for 10,000 parcels.",
+    body: "At national scale the map needs vector tiles, parcels partitioned by district and read replicas. The engines stay as they are, because each is a pure function of one parcel's records.",
+  },
+  {
+    title: "It's not legal advice.",
+    body: "Records are synthetic and money is virtual. Indian land titles are presumptive, and any real deal needs an enrolled advocate.",
+  },
+];
+---
+
+<section class="section limits" id="limits" aria-labelledby="limits-title">
+  <div class="container">
+    <SectionHead
+      index="05"
+      label="Limits"
+      id="limits-title"
+      title="What it doesn't do yet."
+      lede="Pramaan's model card publishes its limits. Here they are."
+    />
+    <ul class="list" role="list">
+      {
+        limits.map((l, i) => (
+          <li class="item" data-reveal style={`--i: ${i}`}>
+            <h3 class="h4">{l.title}</h3>
+            <p class="prose">{l.body}</p>
+          </li>
+        ))
+      }
+    </ul>
+  </div>
+</section>
+
+<style>
+  .list {
+    margin: 0;
+    border-top: 1px solid var(--line-2);
+  }
+
+  .item {
+    display: grid;
+    gap: var(--s-2);
+    padding: var(--s-6) 0;
+    border-bottom: 1px solid var(--line);
+  }
+
+  .item .prose {
+    color: var(--text-2);
+  }
+
+  @media (min-width: 860px) {
+    .item {
+      grid-template-columns: minmax(0, 5fr) minmax(0, 7fr);
+      gap: var(--s-8);
+      padding: var(--s-8) 0;
+    }
+  }
+</style>

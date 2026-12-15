@@ -1,0 +1,29 @@
+---
+// The whole showcase: one page, one argument. Claim → proof → problem → one parcel → results → build → limits → try it.
+import Base from "../layouts/Base.astro";
+import Nav from "../components/Nav.astro";
+import Hero from "../components/hero/Hero.astro";
+import ProofStrip from "../components/ProofStrip.astro";
+import Problem from "../components/problem/Problem.astro";
+import Walkthrough from "../components/walk/Walkthrough.astro";
+import Results from "../components/results/Results.astro";
+import Architecture from "../components/arch/Architecture.astro";
+import Limits from "../components/Limits.astro";
+import Close from "../components/Close.astro";
+import Footer from "../components/Footer.astro";
+---
+
+<Base>
+  <Nav />
+  <main id="main">
+    <Hero />
+    <ProofStrip />
+    <Problem />
+    <Walkthrough />
+    <Results />
+    <Architecture />
+    <Limits />
+    <Close />
+  </main>
+  <Footer />
+</Base>

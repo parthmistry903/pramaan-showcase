@@ -1,0 +1,531 @@
+/* Pramaan showcase: base styles and shared pieces. Sections keep their own layout in scoped <style> blocks and build
+   from the classes here, so the whole page reads as one system. Values come from tokens.css; no raw colours here. */
+
+/* ---------- Reset ---------- */
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html {
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
+  background: var(--bg);
+  scroll-padding-top: calc(var(--nav-h) + 16px);
+  scroll-behavior: smooth;
+  font-feature-settings: "kern" 1, "liga" 1;
+}
+
+body {
+  margin: 0;
+  min-height: 100dvh;
+  background: var(--bg);
+  color: var(--text-2);
+  font-family: var(--font-sans);
+  font-size: var(--text-body);
+  line-height: 1.6;
+  text-rendering: optimizeLegibility;
+  overflow-x: clip;
+}
+
+[data-theme="dark"] body {
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+h1,
+h2,
+h3,
+h4,
+p,
+figure,
+blockquote,
+dl,
+dd,
+ul,
+ol {
+  margin: 0;
+}
+
+ul[role="list"],
+ol[role="list"] {
+  padding: 0;
+  list-style: none;
+}
+
+img,
+svg,
+video,
+canvas {
+  display: block;
+  max-width: 100%;
+}
+
+button,
+input,
+select,
+textarea {
+  font: inherit;
+  color: inherit;
+}
+
+button {
+  cursor: pointer;
+}
+
+a {
+  color: inherit;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 0.2em;
+}
+
+:focus-visible {
+  outline: 2px solid var(--accent-ink);
+  outline-offset: 3px;
+  border-radius: 4px;
+}
+
+::selection {
+  background: var(--accent-soft);
+  color: var(--text);
+}
+
+/* ---------- Type ---------- */
+h1,
+h2,
+h3,
+h4 {
+  color: var(--text);
+  font-weight: 500;
+  text-wrap: balance;
+}
+
+.display {
+  font-size: var(--text-hero);
+  font-stretch: var(--stretch-display);
+  font-weight: 500;
+  line-height: 1;
+  letter-spacing: -0.04em;
+}
+
+.h2 {
+  font-size: var(--text-h2);
+  font-stretch: var(--stretch-display);
+  font-weight: 500;
+  line-height: 1.06;
+  letter-spacing: -0.035em;
+}
+
+.h3 {
+  font-size: var(--text-h3);
+  font-weight: 500;
+  line-height: 1.18;
+  letter-spacing: -0.02em;
+}
+
+.h4 {
+  font-size: var(--text-h4);
+  font-weight: 600;
+  line-height: 1.3;
+  letter-spacing: -0.012em;
+}
+
+.lede {
+  max-width: 58ch;
+  color: var(--text-2);
+  font-size: var(--text-lede);
+  line-height: 1.55;
+  text-wrap: pretty;
+}
+
+.prose {
+  max-width: 62ch;
+  text-wrap: pretty;
+}
+
+.small {
+  font-size: var(--text-small);
+  line-height: 1.55;
+}
+
+.label {
+  color: var(--text-3);
+  font-size: var(--text-label);
+  font-weight: 500;
+  line-height: 1.4;
+  letter-spacing: 0.01em;
+}
+
+.caption {
+  color: var(--text-3);
+  font-size: var(--text-label);
+  line-height: 1.5;
+  text-wrap: pretty;
+}
+
+/* Numbers that change or line up: tabular, lining figures */
+.num {
+  font-variant-numeric: tabular-nums lining-nums;
+}
+
+.stat {
+  color: var(--text);
+  font-size: var(--text-stat);
+  font-stretch: var(--stretch-display);
+  font-weight: 500;
+  line-height: 1;
+  letter-spacing: -0.04em;
+  font-variant-numeric: tabular-nums lining-nums;
+}
+
+/* Record IDs, hashes and code */
+.mono {
+  font-family: var(--font-mono);
+  font-size: 0.92em;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0;
+}
+
+.muted {
+  color: var(--text-3);
+}
+
+.text {
+  color: var(--text);
+}
+
+.deva {
+  font-family: var(--font-deva);
+  font-weight: 500;
+}
+
+/* ---------- Layout ---------- */
+.container {
+  width: 100%;
+  max-width: calc(var(--page-max) + 2 * var(--gutter));
+  margin-inline: auto;
+  padding-inline: var(--gutter);
+}
+
+.section {
+  position: relative;
+  padding-block: var(--section-y);
+}
+
+/* The section header: an index and label, the headline, and an optional lede */
+.section-head {
+  display: grid;
+  gap: var(--s-5);
+  max-width: 880px;
+  margin-bottom: clamp(var(--s-12), 5vw, var(--s-20));
+}
+
+.section-head.center {
+  justify-items: center;
+  margin-inline: auto;
+  text-align: center;
+}
+
+.eyebrow {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s-3);
+  color: var(--text-3);
+  font-size: var(--text-label);
+  font-weight: 500;
+  letter-spacing: 0.02em;
+}
+
+.eyebrow-index {
+  display: inline-grid;
+  place-items: center;
+  min-width: 2.1rem;
+  height: 1.6rem;
+  padding: 0 0.5rem;
+  border: 1px solid var(--line-2);
+  border-radius: var(--r-pill);
+  color: var(--accent-ink);
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+}
+
+/* ---------- Surfaces ---------- */
+.card {
+  position: relative;
+  border: 1px solid var(--line-2);
+  border-radius: var(--r-lg);
+  background: var(--surface);
+  box-shadow: var(--shadow-1);
+}
+
+.well {
+  border: 1px solid var(--line);
+  border-radius: var(--r-md);
+  background: var(--bg-deep);
+}
+
+/* The ink panel: always dark, lit by one ember from the top right (the app's risk card) */
+.ink-panel {
+  position: relative;
+  overflow: hidden;
+  border: 1px solid var(--line-2);
+  border-radius: var(--r-xl);
+  background:
+    radial-gradient(70% 90% at 100% 0%, rgb(211 56 34 / 0.34), transparent 62%),
+    radial-gradient(60% 80% at 0% 100%, rgb(242 200 192 / 0.06), transparent 70%),
+    #191512;
+  box-shadow: var(--shadow-2);
+  color: var(--text);
+}
+
+/* A grid of cells split by crisp 1px seams (no doubled borders) */
+.hairline-grid {
+  display: grid;
+  gap: 1px;
+  overflow: hidden;
+  border: 1px solid var(--line-2);
+  border-radius: var(--r-lg);
+  background: var(--line-2);
+}
+
+.hairline-grid > * {
+  background: var(--surface);
+}
+
+/* ---------- Buttons ---------- */
+.btn {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.55rem;
+  min-height: 2.875rem; /* 46px */
+  padding: 0 1.25rem;
+  border: 1px solid var(--line-3);
+  border-radius: var(--r-pill);
+  background: transparent;
+  color: var(--text);
+  font-size: var(--text-small);
+  font-weight: 500;
+  line-height: 1;
+  text-decoration: none;
+  white-space: nowrap;
+  -webkit-tap-highlight-color: transparent;
+  transition:
+    background-color var(--dur-1) var(--ease-out),
+    border-color var(--dur-1) var(--ease-out),
+    box-shadow var(--dur-2) var(--ease-out),
+    transform var(--dur-1) var(--ease-out);
+}
+
+.btn:active {
+  transform: scale(0.97);
+}
+
+.btn-primary {
+  border-color: transparent;
+  background: var(--accent);
+  color: var(--on-accent);
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 0.2),
+    0 10px 28px -12px var(--accent-glow);
+}
+
+.btn-sm {
+  min-height: 2.375rem; /* 38px */
+  padding: 0 1rem;
+  font-size: 0.875rem;
+}
+
+/* The glyph after a label: ↗ leaves the site, ↓ moves down the page */
+.btn .glyph {
+  display: inline-block;
+  transition: transform var(--dur-2) var(--ease-out);
+}
+
+@media (hover: hover) {
+  .btn:hover {
+    border-color: var(--text-3);
+    background: var(--surface-2);
+  }
+  .btn-primary:hover {
+    background: var(--accent-press);
+    box-shadow:
+      inset 0 1px 0 rgb(255 255 255 / 0.2),
+      0 14px 34px -10px var(--accent-glow);
+  }
+  .btn:hover .glyph-out {
+    transform: translate(2px, -2px);
+  }
+  .btn:hover .glyph-down {
+    transform: translateY(2px);
+  }
+}
+
+/* A quiet text link with an arrow */
+.link {
+  color: var(--accent-ink);
+  font-weight: 500;
+  text-decoration: underline;
+  text-decoration-color: color-mix(in oklab, currentColor 35%, transparent);
+  transition: text-decoration-color var(--dur-1) var(--ease-out);
+}
+
+@media (hover: hover) {
+  .link:hover {
+    text-decoration-color: currentColor;
+  }
+}
+
+/* ---------- Chips ---------- */
+.chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  min-height: 1.75rem;
+  padding: 0 0.7rem;
+  border: 1px solid var(--line-2);
+  border-radius: var(--r-pill);
+  color: var(--text-2);
+  font-size: var(--text-label);
+  font-weight: 500;
+  white-space: nowrap;
+}
+
+/* A record ID or hash, as evidence */
+.id-chip {
+  display: inline-flex;
+  align-items: center;
+  min-height: 1.6rem;
+  padding: 0 0.55rem;
+  border: 1px solid var(--line-2);
+  border-radius: var(--r-xs);
+  background: var(--bg-deep);
+  color: var(--text-2);
+  font-family: var(--font-mono);
+  font-size: 0.75rem;
+  white-space: nowrap;
+}
+
+/* A risk tier: its colour, a dot and its name. UNCLEAR is neutral and dashed so it never reads as a score. */
+.tier {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  min-height: 1.75rem;
+  padding: 0 0.7rem;
+  border: 1px solid transparent;
+  border-radius: var(--r-pill);
+  font-size: var(--text-label);
+  font-weight: 500;
+  white-space: nowrap;
+}
+
+.tier::before {
+  content: "";
+  width: 0.5rem;
+  height: 0.5rem;
+  border-radius: 50%;
+  background: currentColor;
+}
+
+.tier-low {
+  color: var(--risk-low);
+  background: color-mix(in oklab, var(--risk-low) 13%, transparent);
+}
+
+.tier-medium {
+  color: var(--risk-medium);
+  background: color-mix(in oklab, var(--risk-medium) 13%, transparent);
+}
+
+.tier-high {
+  color: var(--risk-high);
+  background: color-mix(in oklab, var(--risk-high) 13%, transparent);
+}
+
+.tier-unclear {
+  color: var(--risk-unclear);
+  border: 1px dashed currentColor;
+}
+
+.tier-unclear::before {
+  background: transparent;
+  border: 1.5px solid currentColor;
+}
+
+/* ---------- Reveal on scroll (motion.ts adds .is-in once; --i staggers siblings) ---------- */
+.js [data-reveal] {
+  opacity: 0;
+  transform: translateY(18px);
+  transition:
+    opacity var(--dur-3) var(--ease-out),
+    transform var(--dur-3) var(--ease-out);
+  transition-delay: calc(var(--i, 0) * 70ms);
+}
+
+.js [data-reveal].is-in {
+  opacity: 1;
+  transform: none;
+}
+
+/* ---------- Accessibility ---------- */
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.skip-link {
+  position: fixed;
+  top: 12px;
+  left: 12px;
+  z-index: 100;
+  padding: 0.6rem 1rem;
+  border-radius: var(--r-pill);
+  background: var(--text);
+  color: var(--bg);
+  font-weight: 500;
+  text-decoration: none;
+  transform: translateY(-160%);
+  transition: transform var(--dur-2) var(--ease-out);
+}
+
+.skip-link:focus-visible {
+  transform: none;
+}
+
+/* Reduced motion: no movement anywhere; things simply appear in their final state */
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    animation-delay: 0ms !important;
+    transition-duration: 0.01ms !important;
+    transition-delay: 0ms !important;
+  }
+}
+
+/* The same switch, for testing: document.documentElement.dataset.motion = "reduce" */
+[data-motion="reduce"] {
+  scroll-behavior: auto;
+}
+
+[data-motion="reduce"] *,
+[data-motion="reduce"] *::before,
+[data-motion="reduce"] *::after {
+  animation-duration: 0.01ms !important;
+  animation-iteration-count: 1 !important;
+  animation-delay: 0ms !important;
+  transition-duration: 0.01ms !important;
+  transition-delay: 0ms !important;
+}

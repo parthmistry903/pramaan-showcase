@@ -1,0 +1,19 @@
+---
+// A section's header: index and label, headline (h2), optional lede. Pass `center` for centred acts.
+interface Props {
+  index: string; // "01"
+  label: string; // "The problem"
+  title: string;
+  lede?: string;
+  id?: string; // the h2's id, for aria-labelledby on the section
+  center?: boolean;
+}
+const { index, label, title, lede, id, center = false } = Astro.props;
+---
+
+<header class:list={["section-head", { center }]}>
+  <p class="eyebrow" data-reveal><span class="eyebrow-index">{index}</span>{label}</p>
+  <h2 class="h2" id={id} data-reveal style="--i: 1">{title}</h2>
+  {lede && <p class="lede" data-reveal style="--i: 2">{lede}</p>}
+  <slot />
+</header>

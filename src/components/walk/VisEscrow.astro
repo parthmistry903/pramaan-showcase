@@ -1,0 +1,570 @@
+---
+// Step 6 · Escrow: the option's state machine, the ledger legs filling in step with a token, the balance back to ₹0,
+// and a replay of the k6 race: 50 requests for one option row, 1 succeeds, 49 get 409.
+import s35 from "../../data/survey35.json";
+import { BACKEND } from "../../data/facts";
+import { inr } from "../../lib/format";
+
+const main = ["ISSUED", "ESCROW_LOCKED", "CURE_PENDING", "EXERCISED"];
+const ledger = s35.ledger;
+const after: number[] = [];
+let bal = 0;
+for (const l of ledger) {
+  bal += l.debit.startsWith("escrow") ? l.amount_inr : 0;
+  bal -= l.credit.startsWith("escrow") ? l.amount_inr : 0;
+  after.push(Math.round(bal));
+}
+const L = BACKEND.ledger;
+const wbr = (s: string) => s.replace("_", "_​");
+---
+
+<div class="escrow" data-vis="escrow" data-after={JSON.stringify(after)}>
+  <div class="machine" role="img" aria-label="Option states: ISSUED, then ESCROW_LOCKED, then CURE_PENDING, then EXERCISED. ESCROW_LOCKED can go straight to EXERCISED; ISSUED and ESCROW_LOCKED can expire; CURE_PENDING can be refunded. Survey 35's option went ISSUED, ESCROW_LOCKED, EXERCISED.">
+    <svg class="arc" viewBox="0 0 100 26" preserveAspectRatio="none" aria-hidden="true">
+      <path class="skip" d="M37.5 26 C 40 2, 85 2, 87.5 26"></path>
+    </svg>
+    <div class="row">
+      {
+        main.map((s) => (
+          <span class="state mono" data-state={s}>
+            {wbr(s)}
+          </span>
+        ))
+      }
+    </div>
+    <svg class="fork" viewBox="0 0 100 22" preserveAspectRatio="none" aria-hidden="true">
+      <path class="exit" d="M12.5 0 V9 H37.5 V0 M25 9 V22 M62.5 0 V22"></path>
+    </svg>
+    <div class="exits">
+      <span class="state quiet mono" style="grid-column: 1 / span 2">EXPIRED</span>
+      <span class="state quiet mono" style="grid-column: 3">REFUNDED</span>
+    </div>
+  </div>
+
+  <div class="book">
+    <table class="ledger">
+      <caption class="sr-only">Escrow ledger legs for Survey 35's option</caption>
+      <thead>
+        <tr><th scope="col">Move</th><th scope="col">Debit</th><th scope="col">Credit</th><th scope="col" class="amt">Amount</th></tr>
+      </thead>
+      <tbody>
+        {
+          ledger.map((l) => (
+            <tr>
+              <th scope="row">{l.move}</th>
+              <td class="mono" data-k="Debit">{l.debit}</td>
+              <td class="mono" data-k="Credit">{l.credit}</td>
+              <td class="amt num">{inr(l.amount_inr)}</td>
+            </tr>
+          ))
+        }
+      </tbody>
+    </table>
+    <div class="balance">
+      <p class="caption">Escrow balance</p>
+      <p class="bal num" data-bal>{inr(0)}</p>
+      <p class="caption">Every transaction balances: debits = credits.</p>
+    </div>
+  </div>
+
+  <div class="race">
+    <div class="race-head">
+      <p class="race-count num" aria-live="polite">
+        <span class="ok"><span data-ok>{L.wins}</span> succeeded</span> · <span class="no"><span data-no>{L.conflicts}</span> refused</span>
+      </p>
+      <button class="btn btn-sm" type="button" data-replay>
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"></path><path d="M3 3v5h5"></path></svg>
+        Replay the load test
+      </button>
+    </div>
+    <div class="track">
+      <canvas role="img" aria-label={`${L.racingMoves} requests race to move the same option. The first takes the row lock and gets 200 OK; the other ${L.conflicts} get 409 Conflict.`} data-canvas></canvas>
+      <span class="tag t-lock">option row</span>
+      <span class="tag t-ok">200 OK</span>
+      <span class="tag t-no">409 Conflict</span>
+    </div>
+    <p class="small idem">Same test with one Idempotency-Key: {L.clients} requests, {L.payments} payment, {L.clients} identical answers.</p>
+    <p class="caption">A replay of the k6 load test in <code class="mono">loadtest/ledger.js</code>.</p>
+  </div>
+</div>
+
+<style>
+  .escrow {
+    display: grid;
+    gap: var(--s-5);
+  }
+  .escrow > * {
+    min-width: 0;
+  }
+
+  /* ---------- State machine ---------- */
+  .machine {
+    position: relative;
+    padding-top: 26px;
+  }
+  .arc,
+  .fork {
+    display: block;
+    width: 100%;
+    overflow: visible;
+  }
+  .arc {
+    clip-path: inset(-4px -4px -4px -4px);
+    position: absolute;
+    top: 0;
+    left: 0;
+    height: 26px;
+  }
+  .fork {
+    height: 22px;
+  }
+  .arc path,
+  .fork path {
+    fill: none;
+    vector-effect: non-scaling-stroke;
+    stroke-width: 1.25;
+  }
+  .skip {
+    stroke: var(--text-3);
+  }
+  .exit {
+    stroke: var(--line-3);
+    stroke-dasharray: 3 3;
+  }
+  .row,
+  .exits {
+    position: relative;
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    --m: 8px;
+  }
+  .row .state + .state::before {
+    content: "";
+    position: absolute;
+    top: 50%;
+    right: calc(100% + 3px);
+    width: calc(2 * var(--m) - 6px);
+    height: 1px;
+    background: var(--line-3);
+  }
+  .state {
+    position: relative;
+    margin-inline: var(--m);
+    display: grid;
+    place-items: center;
+    min-height: 40px;
+    padding: 6px 4px;
+    border: 1px solid var(--line-2);
+    border-radius: var(--r-sm);
+    background: var(--bg-deep);
+    color: var(--text-3);
+    font-size: 0.75rem;
+    line-height: 1.2;
+    text-align: center;
+    transition:
+      color var(--dur-2) var(--ease-out),
+      border-color var(--dur-2) var(--ease-out),
+      background-color var(--dur-2) var(--ease-out);
+  }
+  .state.quiet {
+    justify-self: center;
+    min-height: 30px;
+    padding: 4px 12px;
+    border-style: dashed;
+    background: transparent;
+    color: var(--text-4);
+  }
+  .state.on {
+    border-color: var(--text-3);
+    background: var(--surface-3);
+    color: var(--text);
+  }
+  .state.here {
+    border-color: var(--text);
+    box-shadow: 0 0 0 3px color-mix(in oklab, var(--text) 12%, transparent);
+  }
+  .state.here::after {
+    content: "";
+    position: absolute;
+    top: -4px;
+    right: -4px;
+    width: 9px;
+    height: 9px;
+    border: 2px solid #191512;
+    border-radius: 50%;
+    background: var(--risk-low);
+  }
+
+  /* ---------- Ledger ---------- */
+  .book {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: var(--s-5);
+    align-items: end;
+  }
+  .ledger {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: var(--text-label);
+  }
+  .ledger th,
+  .ledger td {
+    padding: 7px 8px 7px 0;
+    border-bottom: 1px solid var(--line);
+    text-align: left;
+    font-weight: 400;
+    white-space: nowrap;
+  }
+  .ledger thead th {
+    color: var(--text-4);
+    font-weight: 500;
+  }
+  .ledger tbody th {
+    color: var(--text);
+    font-weight: 500;
+  }
+  .ledger td {
+    color: var(--text-3);
+  }
+  .ledger .amt {
+    padding-right: 0;
+    text-align: right;
+    color: var(--text);
+  }
+  .ledger thead .amt {
+    color: var(--text-4);
+  }
+  .balance {
+    display: grid;
+    gap: 2px;
+    min-width: 11rem;
+    padding: var(--s-3) var(--s-4);
+    border: 1px solid var(--line-2);
+    border-radius: var(--r-md);
+    background: var(--bg-deep);
+  }
+  .bal {
+    color: var(--text);
+    font-size: 1.5rem;
+    font-weight: 500;
+    letter-spacing: -0.02em;
+    line-height: 1.2;
+  }
+  .balance .caption:last-child {
+    max-width: 15ch;
+  }
+
+  /* ---------- The race ---------- */
+  .race {
+    display: grid;
+    gap: var(--s-3);
+    padding-top: var(--s-4);
+    border-top: 1px solid var(--line);
+  }
+  .race-head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--s-3);
+  }
+  .race-count {
+    color: var(--text-3);
+    font-size: var(--text-small);
+  }
+  .ok {
+    color: var(--risk-low);
+  }
+  .no {
+    color: var(--risk-high);
+  }
+  .track {
+    position: relative;
+    height: 150px;
+    border-radius: var(--r-md);
+    background: var(--bg-deep);
+    border: 1px solid var(--line);
+  }
+  canvas {
+    width: 100%;
+    height: 100%;
+  }
+  .tag {
+    position: absolute;
+    bottom: 8px;
+    color: var(--text-3);
+    font-size: 0.75rem;
+    font-weight: 500;
+    white-space: nowrap;
+    transform: translateX(-50%);
+    transition: opacity var(--dur-2) var(--ease-out);
+  }
+  .t-lock {
+    left: 64%;
+  }
+  .t-ok {
+    left: 87%;
+    color: var(--risk-low);
+  }
+  .t-no {
+    left: 16%;
+    color: var(--risk-high);
+  }
+  .track:not(.done) .t-ok,
+  .track:not(.done) .t-no {
+    opacity: 0;
+  }
+  .idem {
+    color: var(--text-2);
+  }
+
+  @container (max-width: 520px) {
+    .row,
+    .exits {
+      --m: 4px;
+    }
+    .row .state + .state::before {
+      right: calc(100% + 1px);
+      width: calc(2 * var(--m) - 2px);
+    }
+    .state {
+      font-size: 0.625rem;
+      padding: 5px 2px;
+    }
+    .book {
+      grid-template-columns: minmax(0, 1fr);
+    }
+    .balance .caption:last-child {
+      max-width: none;
+    }
+    .ledger thead {
+      display: none;
+    }
+    .ledger tr {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) auto;
+      padding: 7px 0;
+      border-bottom: 1px solid var(--line);
+    }
+    .ledger th,
+    .ledger td {
+      padding: 0;
+      border: 0;
+    }
+    .ledger td.mono {
+      grid-column: 1;
+      font-size: 0.6875rem;
+    }
+    .ledger td.mono::before {
+      content: attr(data-k) " ";
+      font-family: var(--font-sans);
+      color: var(--text-4);
+    }
+    .ledger .amt {
+      grid-column: 2;
+      grid-row: 1;
+    }
+    .track {
+      height: 140px;
+    }
+  }
+</style>
+
+<script>
+  import { enter, stagger, onStep, tween, later, mulberry32, fitCanvas } from "../../lib/walk-anim";
+  import { reducedMotion } from "../../lib/motion";
+  import { inr } from "../../lib/format";
+
+  const N = 50;
+
+  document.querySelectorAll<HTMLElement>('[data-vis="escrow"]').forEach((root) => {
+    const after: number[] = JSON.parse(root.dataset.after!);
+    const states = [...root.querySelectorAll<HTMLElement>("[data-state]")];
+    const rows = root.querySelectorAll<HTMLElement>(".ledger tbody tr");
+    const bal = root.querySelector<HTMLElement>("[data-bal]")!;
+    const canvas = root.querySelector<HTMLCanvasElement>("[data-canvas]")!;
+    const track = canvas.parentElement!;
+    const okEl = root.querySelector<HTMLElement>("[data-ok]")!;
+    const noEl = root.querySelector<HTMLElement>("[data-no]")!;
+    const race = root.querySelector<HTMLElement>(".race")!;
+    const skip = root.querySelector<SVGSVGElement>(".arc")!;
+
+    const light = (path: string[], here: string) =>
+      states.forEach((s) => {
+        s.classList.toggle("on", path.includes(s.dataset.state!));
+        s.classList.toggle("here", s.dataset.state === here);
+      });
+    light(["ISSUED", "ESCROW_LOCKED", "EXERCISED"], "EXERCISED");
+
+    // ---------- The race, on canvas ----------
+    const rand = mulberry32(7);
+    const delays = Array.from({ length: N }, () => rand() * 380);
+    const winner = delays.indexOf(Math.min(...delays));
+    const TRAVEL = 520;
+    const BOUNCE = 620;
+    const END = Math.max(...delays) + TRAVEL + BOUNCE;
+    let raf = 0;
+    let t0 = 0;
+    let shown = -1;
+
+    const colors = () => {
+      const cs = getComputedStyle(root);
+      return {
+        idle: cs.getPropertyValue("--text-3").trim(),
+        ok: cs.getPropertyValue("--risk-low").trim(),
+        no: cs.getPropertyValue("--risk-high").trim(),
+        line: cs.getPropertyValue("--line-3").trim(),
+        lock: cs.getPropertyValue("--text-2").trim(),
+      };
+    };
+    const easeIn = (t: number) => t * t;
+    const easeOut = (t: number) => 1 - (1 - t) ** 3;
+
+    function draw(ms: number) {
+      const { ctx, w, h } = fitCanvas(canvas);
+      const c = colors();
+      ctx.clearRect(0, 0, w, h);
+      const cols = 5;
+      const pitch = Math.min(11, (h - 44) / 9);
+      const gx = Math.max(18, w * 0.16 - ((cols - 1) * pitch) / 2);
+      const gy = (h - 26 - 9 * pitch) / 2;
+      const lockX = w * 0.64;
+      const midY = (h - 26) / 2;
+      const winX = w * 0.87;
+
+      // the gate: the option row's lock
+      ctx.strokeStyle = c.line;
+      ctx.lineWidth = 1;
+      ctx.setLineDash([3, 4]);
+      ctx.beginPath();
+      ctx.moveTo(lockX, 12);
+      ctx.lineTo(lockX, h - 30);
+      ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.fillStyle = getComputedStyle(root).getPropertyValue("--bg-deep").trim();
+      ctx.fillRect(lockX - 12, midY - 13, 24, 26);
+      ctx.strokeStyle = c.lock;
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.roundRect(lockX - 8, midY - 3, 16, 12, 2.5);
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.arc(lockX, midY - 3, 5, Math.PI, 0);
+      ctx.stroke();
+
+      let ok = 0;
+      let no = 0;
+      for (let i = 0; i < N; i++) {
+        const sx = gx + (i % cols) * pitch;
+        const sy = gy + Math.floor(i / cols) * pitch;
+        const t = ms - delays[i];
+        let x = sx;
+        let y = sy;
+        let col = c.idle;
+        if (t > 0) {
+          if (i === winner) {
+            if (t < TRAVEL) {
+              const k = easeIn(t / TRAVEL);
+              x = sx + (lockX - sx) * k;
+              y = sy + (midY - sy) * k;
+            } else {
+              const k = easeOut(Math.min(1, (t - TRAVEL) / 380));
+              x = lockX + (winX - lockX) * k;
+              y = midY;
+              col = c.ok;
+              ok = 1;
+            }
+          } else {
+            const hitX = lockX - 16;
+            const hitY = midY + (sy - midY) * 0.22;
+            if (t < TRAVEL) {
+              const k = easeIn(t / TRAVEL);
+              x = sx + (hitX - sx) * k;
+              y = sy + (hitY - sy) * k;
+            } else {
+              const k = easeOut(Math.min(1, (t - TRAVEL) / BOUNCE));
+              x = hitX + (sx - hitX) * k;
+              y = hitY + (sy - hitY) * k;
+              col = c.no;
+              no++;
+            }
+          }
+        }
+        ctx.fillStyle = col;
+        ctx.globalAlpha = col === c.idle ? 0.7 : 1;
+        ctx.beginPath();
+        ctx.arc(x, y, i === winner && ok ? 4.5 : 3, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.globalAlpha = 1;
+      if (ok * 100 + no !== shown) {
+        shown = ok * 100 + no;
+        okEl.textContent = String(ok);
+        noEl.textContent = String(no);
+      }
+      track.classList.toggle("done", ms >= END);
+    }
+
+    function run() {
+      cancelAnimationFrame(raf);
+      if (reducedMotion()) return draw(END);
+      t0 = performance.now();
+      const tick = (now: number) => {
+        const ms = now - t0;
+        draw(ms);
+        if (ms < END) raf = requestAnimationFrame(tick);
+      };
+      raf = requestAnimationFrame(tick);
+    }
+
+    root.querySelector("[data-replay]")!.addEventListener("click", run);
+    new ResizeObserver(() => {
+      if (!raf || performance.now() - t0 > END) draw(END);
+    }).observe(canvas);
+    draw(END);
+
+    // ---------- The step's choreography ----------
+    onStep(
+      root,
+      () => {
+        if (reducedMotion()) return;
+        light(["ISSUED"], "ISSUED");
+        bal.textContent = inr(0);
+        rows.forEach((r) => (r.style.opacity = "0"));
+        cancelAnimationFrame(raf);
+        draw(0);
+        skip.style.clipPath = "inset(-4px 62.5% -4px 37.5%)";
+        later(root, () => {
+          light(["ISSUED", "ESCROW_LOCKED"], "ESCROW_LOCKED");
+          rows[0].style.opacity = "";
+          enter(rows[0], { opacity: 0, transform: "translateY(6px)" });
+          tween(bal, after[0], inr, 500, 0);
+        }, 650);
+        later(root, () => {
+          light(["ISSUED", "ESCROW_LOCKED", "EXERCISED"], "EXERCISED");
+          skip.style.clipPath = "";
+          enter(skip, { clipPath: "inset(-4px 62.5% -4px 37.5%)" }, { duration: 600 });
+          rows[1].style.opacity = "";
+          enter(rows[1], { opacity: 0, transform: "translateY(6px)" });
+          tween(bal, after[1], inr, 600, after[0]);
+        }, 1500);
+        later(root, () => {
+          rows[2].style.opacity = "";
+          enter(rows[2], { opacity: 0, transform: "translateY(6px)" });
+          tween(bal, after[2], inr, 600, after[1]);
+        }, 2200);
+        later(root, run, 2900);
+        stagger(race.querySelectorAll(".idem, .caption"), { opacity: 0 }, 80, { duration: 400, delay: 2900 + END });
+      },
+      () => {
+        // Leaving mid-sequence: land on the final state
+        cancelAnimationFrame(raf);
+        light(["ISSUED", "ESCROW_LOCKED", "EXERCISED"], "EXERCISED");
+        rows.forEach((r) => (r.style.opacity = ""));
+        skip.style.clipPath = "";
+        bal.textContent = inr(after[after.length - 1]);
+        draw(END);
+      },
+    );
+  });
+</script>

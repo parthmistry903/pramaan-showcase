@@ -1,0 +1,703 @@
+---
+// 02 · The dossier player: Survey 35 in six steps, inside an always-dark ink panel. Tabs, polite autoplay, Back/Next
+// and swipe. Each visual is its own component; the player only tells a panel "walk:enter" / "walk:leave".
+import SectionHead from "../SectionHead.astro";
+import { APP } from "../../lib/links";
+import VisRecords from "./VisRecords.astro";
+import VisChain from "./VisChain.astro";
+import VisRisk from "./VisRisk.astro";
+import VisCure from "./VisCure.astro";
+import VisPrice from "./VisPrice.astro";
+import VisEscrow from "./VisEscrow.astro";
+
+const Q1 = "Is the title chain clean?";
+const Q2 = "How likely is a dispute?";
+const Q3 = "What should the bayana cost?";
+
+const steps = [
+  {
+    name: "Records",
+    q: Q1,
+    title: "Survey 35, Jejuri, valued at ₹1.2 crore.",
+    body: "A 5,583 m² plot in Pune district, held by Santosh and Meena Apte. Pramaan gathers its records into one bundle and fingerprints it with SHA-256, so every answer that follows traces back to exactly these records.",
+    hood: "Bundle: the parcel, its deeds, mutations, charges and parties, plus area and zone overlap from PostGIS.",
+    Vis: VisRecords,
+  },
+  {
+    name: "Chain",
+    q: Q1,
+    title: "Four deeds since 1988. Two findings.",
+    body: "An inheritance, a sale, a partition and another sale. Seven chain rules and five record checks run without machine learning: a broken chain is a fact, and rules can prove it. Each finding names the record that proves it.",
+    hood: "`engines/chain.py` and `engines/gaps.py`: pure functions, each rule tested at its boundary (179 vs 181 days).",
+    Vis: VisChain,
+  },
+  {
+    name: "Risk",
+    q: Q2,
+    title: "29 in 100 parcels like this end in a dispute.",
+    body: "An XGBoost model weighs the findings with the parcel's value and district. Its 29% is calibrated: on 400 parcels it never trained on, its predictions missed the real dispute rate by 4.6 points on average. Each score lists the five facts that moved it most.",
+    hood: "XGBoost, 300 trees of depth 3. Platt scaling, then p = (q − 0.08) / 0.84 for label noise. TreeSHAP from `pred_contribs`.",
+    Vis: VisRisk,
+  },
+  {
+    name: "Cure",
+    q: Q3,
+    title: "Two documents take the risk from 29% to 7%.",
+    body: "The seller can complete the late mutation and get the bank's release deed. Tick either one: Pramaan removes the flags it fixes, re-runs the model and re-prices the bayana, in 57 ms on the live stack. All four combinations were recorded.",
+    hood: "`engines/whatif.py`: nothing is saved; the same model and pricing code run on the edited bundle.",
+    Vis: VisCure,
+  },
+  {
+    name: "Price",
+    q: Q3,
+    title: "The bayana is priced like an option.",
+    body: "A bayana buys the right to purchase at the asking price within six months: a call option. Pramaan discounts the land for dispute risk and for the wait for cures, then prices that right two ways that must agree within 2%.",
+    hood: "`engines/pricing.py`: a 1,000-step CRR lattice sets the price; 200,000 antithetic, moment-matched Monte Carlo paths check it.",
+    Vis: VisPrice,
+  },
+  {
+    name: "Escrow",
+    q: Q3,
+    title: "The money moves once.",
+    body: "Paying the bayana, exercising and refunding are moves in a double-entry escrow ledger. Each move locks the option's row, checks its version and writes balanced legs in one transaction, so a double-click or a network retry can't pay twice.",
+    hood: "`SELECT … FOR UPDATE` on the option, a version check (409), `FOR NO KEY UPDATE` on the wallet, an Idempotency-Key on every request.",
+    Vis: VisEscrow,
+  },
+];
+
+const groups = [
+  { q: Q1, span: 2 },
+  { q: Q2, span: 1 },
+  { q: Q3, span: 3 },
+];
+const code = (s: string) => s.replace(/`([^`]+)`/g, '<code class="mono">$1</code>');
+const n2 = (i: number) => String(i + 1).padStart(2, "0");
+---
+
+<section class="section walk" id="walkthrough" aria-labelledby="walk-title">
+  <div class="container">
+    <SectionHead
+      index="02"
+      label="One parcel, start to finish"
+      id="walk-title"
+      title="Follow Survey 35 from its records to the escrow ledger."
+      lede="Every number below was recorded from Pramaan's running backend. Step through the parcel's dossier, or let it play."
+    />
+
+    <div class="ink-panel player" data-walk data-reveal>
+      <div class="rail-wrap">
+        <div class="groups" aria-hidden="true">
+          {groups.map((g) => <p class="group" style={`grid-column: span ${g.span}`}>{g.q}</p>)}
+          <p class="group-now" data-group-now>{Q1}</p>
+        </div>
+        <div class="rail-row">
+          <div class="rail" role="tablist" aria-label="Survey 35, step by step" data-rail>
+            {
+              steps.map((s, i) => (
+                <button
+                  class="tab"
+                  role="tab"
+                  type="button"
+                  id={`walk-tab-${i}`}
+                  aria-controls={`walk-panel-${i}`}
+                  aria-selected={i === 0 ? "true" : "false"}
+                  tabindex={i === 0 ? 0 : -1}
+                  data-q={s.q}
+                >
+                  <span class="tab-n num">{n2(i)}</span>
+                  <span class="tab-name">{s.name}</span>
+                  <span class="tab-track" aria-hidden="true">
+                    <span class="tab-fill" />
+                  </span>
+                </button>
+              ))
+            }
+          </div>
+          <button class="btn btn-sm auto" type="button" aria-pressed="false" data-auto>
+            <svg class="ico-pause" width="14" height="14" viewBox="0 0 14 14" aria-hidden="true">
+              <rect x="3" y="2.5" width="2.4" height="9" rx="0.8" fill="currentColor"></rect>
+              <rect x="8.6" y="2.5" width="2.4" height="9" rx="0.8" fill="currentColor"></rect>
+            </svg>
+            <svg class="ico-play" width="14" height="14" viewBox="0 0 14 14" aria-hidden="true">
+              <path d="M4 2.6v8.8a.6.6 0 0 0 .9.5l7-4.4a.6.6 0 0 0 0-1L4.9 2.1a.6.6 0 0 0-.9.5Z" fill="currentColor"></path>
+            </svg>
+            Autoplay
+          </button>
+        </div>
+      </div>
+
+      <div class="stage" data-stage>
+        {
+          steps.map((s, i) => (
+            <div
+              class="panel"
+              role="tabpanel"
+              id={`walk-panel-${i}`}
+              aria-labelledby={`walk-tab-${i}`}
+              tabindex="0"
+              inert={i !== 0}
+              data-panel={i}
+            >
+              <div class="copy">
+                <p class="qtag">
+                  <span class="num">{n2(i)}</span>
+                  {s.q}
+                </p>
+                <h3 class="h3">{s.title}</h3>
+                <p class="prose body">{s.body}</p>
+                <p class="caption hood">
+                  <span class="hood-label">Under the hood</span>
+                  <span set:html={code(s.hood)} />
+                </p>
+              </div>
+              <div class="vis" data-swipe>
+                <s.Vis />
+              </div>
+            </div>
+          ))
+        }
+      </div>
+
+      <div class="stepnav">
+        <button class="btn btn-sm" type="button" data-back disabled>
+          <span class="glyph" aria-hidden="true">←</span> Back
+        </button>
+        <p class="caption num stepcount" aria-hidden="true"><span data-count>1</span> of 6</p>
+        <button class="btn btn-sm" type="button" data-next>
+          <span data-next-label>Next: The chain</span>
+          <span class="glyph" aria-hidden="true">→</span>
+        </button>
+      </div>
+
+      <div class="foot">
+        <p class="caption">Recorded from the live stack: seed 42, model v1-8e40ce03, records as of 1 Dec 2026.</p>
+        <div class="foot-cta">
+          <a class="btn btn-sm" href={APP} target="_blank" rel="noopener">
+            Run this deal in the live app <span class="glyph glyph-out" aria-hidden="true">↗</span>
+            <span class="sr-only">(opens in a new tab)</span>
+          </a>
+          <p class="caption">Sign in as Buyer, then search Jejuri 35.</p>
+        </div>
+      </div>
+      <p class="sr-only" aria-live="polite" data-announce></p>
+    </div>
+  </div>
+</section>
+
+<style>
+  .player {
+    --pad: clamp(18px, 3.2vw, 40px);
+    padding: 0;
+  }
+
+  /* ---------- Rail ---------- */
+  .rail-wrap {
+    padding: var(--pad) var(--pad) 0;
+  }
+  .groups,
+  .rail {
+    display: grid;
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+    column-gap: var(--s-2);
+  }
+  .groups {
+    margin-right: calc(var(--auto-w, 9.5rem) + var(--s-4));
+    margin-bottom: var(--s-2);
+    align-items: end;
+  }
+  .group {
+    padding-bottom: var(--s-2);
+    border-bottom: 1px solid var(--line-2);
+    color: var(--text-3);
+    font-size: var(--text-label);
+    font-weight: 500;
+    line-height: 1.35;
+    text-wrap: balance;
+  }
+  .group-now {
+    display: none;
+  }
+  .rail-row {
+    display: flex;
+    align-items: flex-start;
+    gap: var(--s-4);
+  }
+  .rail {
+    flex: 1;
+    min-width: 0;
+  }
+  .tab {
+    position: relative;
+    display: grid;
+    gap: 2px;
+    justify-items: start;
+    min-height: 56px;
+    padding: var(--s-3) var(--s-2) var(--s-4) 0;
+    border: 0;
+    background: none;
+    color: var(--text-3);
+    text-align: left;
+    -webkit-tap-highlight-color: transparent;
+    transition: color var(--dur-1) var(--ease-out);
+  }
+  .tab-n {
+    color: var(--text-4);
+    font-size: var(--text-label);
+    font-weight: 600;
+    transition: color var(--dur-1) var(--ease-out);
+  }
+  .tab-name {
+    font-size: var(--text-small);
+    font-weight: 500;
+    line-height: 1.2;
+  }
+  .tab[aria-selected="true"] {
+    color: var(--text);
+  }
+  .tab[aria-selected="true"] .tab-n {
+    color: var(--accent-ink);
+  }
+  .tab-track {
+    position: absolute;
+    right: var(--s-2);
+    bottom: 0;
+    left: 0;
+    height: 2px;
+    overflow: hidden;
+    border-radius: 2px;
+    background: var(--line-2);
+  }
+  .tab-fill {
+    position: absolute;
+    inset: 0;
+    background: var(--accent-ink);
+    transform: scaleX(0);
+    transform-origin: left;
+  }
+  .tab[aria-selected="true"] .tab-fill {
+    transform: scaleX(1);
+  }
+  .tab:focus-visible {
+    outline-offset: -2px;
+    border-radius: 8px;
+  }
+  @media (hover: hover) {
+    .tab:hover {
+      color: var(--text);
+    }
+  }
+
+  .auto {
+    flex: none;
+    width: var(--auto-w, 9.5rem);
+    margin-top: 6px;
+  }
+  .auto .ico-play,
+  .auto[aria-pressed="true"] .ico-pause {
+    display: block;
+  }
+  .auto .ico-pause,
+  .auto[aria-pressed="true"] .ico-play {
+    display: none;
+  }
+  .auto[aria-pressed="true"] {
+    border-color: color-mix(in oklab, var(--accent-ink) 55%, transparent);
+  }
+
+  /* ---------- Stage: every panel shares one grid cell, so the player keeps one height ---------- */
+  .stage {
+    display: grid;
+    padding: var(--s-8) var(--pad) var(--s-6);
+  }
+  .panel {
+    grid-area: 1 / 1;
+    display: grid;
+    grid-template-columns: minmax(0, 5fr) minmax(0, 7fr);
+    gap: clamp(var(--s-8), 4vw, var(--s-12));
+    align-items: start;
+    min-width: 0;
+  }
+  .panel[inert]:not(.is-leaving) {
+    visibility: hidden;
+  }
+  .panel.is-leaving {
+    pointer-events: none;
+  }
+  .panel:focus-visible {
+    outline-offset: 12px;
+    border-radius: var(--r-md);
+  }
+
+  .copy {
+    display: grid;
+    gap: var(--s-5);
+    align-content: start;
+    padding-top: var(--s-1);
+  }
+  .qtag {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--s-3);
+    justify-self: start;
+    color: var(--text-3);
+    font-size: var(--text-label);
+    font-weight: 500;
+  }
+  .qtag .num {
+    color: var(--accent-ink);
+    font-weight: 600;
+  }
+  .copy .h3 {
+    max-width: 18ch;
+  }
+  .body {
+    color: var(--text-2);
+  }
+  .hood {
+    display: grid;
+    gap: var(--s-1);
+    max-width: 52ch;
+    padding-top: var(--s-4);
+    border-top: 1px solid var(--line);
+  }
+  .hood-label {
+    color: var(--text-2);
+    font-weight: 600;
+  }
+  .hood :global(code) {
+    color: var(--text-2);
+    font-size: 0.95em;
+  }
+  .vis {
+    min-width: 0;
+    container-type: inline-size;
+    touch-action: pan-y;
+  }
+
+  /* ---------- Back / Next and the footer ---------- */
+  .stepnav {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--s-4);
+    padding: 0 var(--pad) var(--s-6);
+  }
+  .stepnav .btn[disabled] {
+    opacity: 0.4;
+    cursor: default;
+  }
+  .stepcount {
+    color: var(--text-4);
+  }
+  .foot {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--s-4) var(--s-8);
+    padding: var(--s-5) var(--pad);
+    border-top: 1px solid var(--line);
+    background: rgb(0 0 0 / 0.18);
+  }
+  .foot-cta {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--s-2) var(--s-4);
+  }
+
+  /* ---------- Narrower: text above, visual below ---------- */
+  @media (max-width: 1099px) {
+    .panel {
+      grid-template-columns: minmax(0, 1fr);
+    }
+    .panel[inert] {
+      display: none;
+    }
+    .copy .h3 {
+      max-width: 24ch;
+    }
+  }
+
+  /* ---------- Phones: a scroll-snapping rail; the group label is the active one ---------- */
+  @media (max-width: 759px) {
+    .groups {
+      display: block;
+      margin: 0 0 var(--s-1);
+    }
+    .group {
+      display: none;
+    }
+    .group-now {
+      display: block;
+      color: var(--text-3);
+      font-size: var(--text-label);
+      font-weight: 500;
+    }
+    .rail-row {
+      position: relative;
+      flex-direction: column;
+      gap: var(--s-3);
+    }
+    .rail {
+      display: flex;
+      gap: var(--s-1);
+      width: calc(100% + 2 * var(--pad));
+      margin-inline: calc(-1 * var(--pad));
+      padding-inline: var(--pad);
+      overflow-x: auto;
+      scroll-snap-type: x mandatory;
+      scroll-padding-inline: var(--pad);
+      scrollbar-width: none;
+    }
+    .rail::-webkit-scrollbar {
+      display: none;
+    }
+    .tab {
+      flex: none;
+      min-width: 96px;
+      scroll-snap-align: start;
+    }
+    .auto {
+      position: absolute;
+      top: -38px;
+      right: 0;
+      width: auto;
+      margin: 0;
+    }
+    .groups {
+      padding-right: 8.5rem;
+    }
+    .stepcount {
+      display: none;
+    }
+    .stepnav .btn {
+      min-height: 44px;
+    }
+    .foot {
+      align-items: flex-start;
+    }
+  }
+</style>
+
+<script>
+  import { reducedMotion } from "../../lib/motion";
+  import { EASE_OUT, settle } from "../../lib/walk-anim";
+
+  const root = document.querySelector<HTMLElement>("[data-walk]");
+  if (root) {
+    const tabs = [...root.querySelectorAll<HTMLButtonElement>('[role="tab"]')];
+    const panels = [...root.querySelectorAll<HTMLElement>('[role="tabpanel"]')];
+    const rail = root.querySelector<HTMLElement>("[data-rail]")!;
+    const back = root.querySelector<HTMLButtonElement>("[data-back]")!;
+    const next = root.querySelector<HTMLButtonElement>("[data-next]")!;
+    const nextLabel = root.querySelector<HTMLElement>("[data-next-label]")!;
+    const count = root.querySelector<HTMLElement>("[data-count]")!;
+    const groupNow = root.querySelector<HTMLElement>("[data-group-now]")!;
+    const autoBtn = root.querySelector<HTMLButtonElement>("[data-auto]")!;
+    const announce = root.querySelector<HTMLElement>("[data-announce]")!;
+    const names = tabs.map((t) => t.querySelector(".tab-name")!.textContent!.trim());
+    const STEP_MS = 10_000;
+
+    let cur = 0;
+    let seen = false; // has the player come into view yet (first choreography)
+    let mode: "idle" | "playing" | "paused" = "idle";
+    const holds = new Set<string>(["view"]);
+    let progress: Animation | null = null;
+
+    const fill = (i: number) => tabs[i].querySelector<HTMLElement>(".tab-fill")!;
+
+    // ---------- Selecting a step ----------
+    function select(i: number, how: "user" | "auto" = "user", focus = false) {
+      i = Math.max(0, Math.min(panels.length - 1, i));
+      if (i === cur) {
+        if (focus) tabs[i].focus();
+        return;
+      }
+      const prev = panels[cur];
+      const nextPanel = panels[i];
+      panels.forEach((p) => {
+        p.getAnimations().forEach((a) => a.cancel());
+        p.classList.remove("is-leaving");
+      });
+      prev.dispatchEvent(new CustomEvent("walk:leave"));
+      settle(prev);
+
+      tabs.forEach((t, k) => {
+        t.setAttribute("aria-selected", String(k === i));
+        t.tabIndex = k === i ? 0 : -1;
+      });
+      prev.inert = true;
+      nextPanel.inert = false;
+
+      const calm = reducedMotion();
+      if (!calm) {
+        prev.classList.add("is-leaving");
+        prev
+          .animate([{ opacity: 1 }, { opacity: 0 }], { duration: 200, easing: "linear", fill: "forwards" })
+          .finished.then(
+            (a) => {
+              prev.classList.remove("is-leaving");
+              a.cancel();
+            },
+            () => {},
+          );
+        nextPanel.animate(
+          [
+            { opacity: 0, transform: "translateY(12px)" },
+            { opacity: 1, transform: "none" },
+          ],
+          { duration: 450, delay: 120, easing: EASE_OUT, fill: "backwards" },
+        );
+      }
+      cur = i;
+      updateChrome();
+      if (focus) tabs[i].focus();
+      announce.textContent = how === "auto" ? `Step ${i + 1} of 6: ${names[i]}` : "";
+      window.setTimeout(() => nextPanel.dispatchEvent(new CustomEvent("walk:enter")), calm ? 0 : 160);
+      if (how === "user" && window.matchMedia("(max-width: 1099px)").matches) {
+        const top = root!.getBoundingClientRect().top;
+        if (top < 0) root!.scrollIntoView({ block: "start", behavior: calm ? "auto" : "smooth" });
+      }
+      restartProgress();
+    }
+
+    function updateChrome() {
+      back.disabled = cur === 0;
+      nextLabel.textContent = cur === panels.length - 1 ? "Start over" : `Next: The ${names[cur + 1].toLowerCase()}`;
+      count.textContent = String(cur + 1);
+      groupNow.textContent = tabs[cur].dataset.q ?? "";
+      // Keep the active tab in view on the phone strip, without scrolling the page
+      if (rail.scrollWidth > rail.clientWidth + 2) {
+        const t = tabs[cur];
+        rail.scrollTo({
+          left: t.offsetLeft - (rail.clientWidth - t.offsetWidth) / 2,
+          behavior: reducedMotion() ? "auto" : "smooth",
+        });
+      }
+    }
+
+    // ---------- Autoplay: a trailer, but polite ----------
+    function restartProgress() {
+      progress?.cancel();
+      progress = null;
+      tabs.forEach((_, k) => fill(k).getAnimations().forEach((a) => a.cancel()));
+      if (mode !== "playing") return;
+      progress = fill(cur).animate([{ transform: "scaleX(0)" }, { transform: "scaleX(1)" }], {
+        duration: STEP_MS,
+        easing: "linear",
+      });
+      progress.onfinish = () => {
+        progress = null;
+        if (cur < panels.length - 1) select(cur + 1, "auto");
+        else setMode("paused");
+      };
+      syncHold();
+    }
+
+    function syncHold() {
+      if (!progress) return;
+      if (mode === "playing" && holds.size === 0) progress.play();
+      else progress.pause();
+    }
+
+    function setMode(m: typeof mode) {
+      mode = m;
+      autoBtn.setAttribute("aria-pressed", String(m === "playing"));
+      restartProgress();
+    }
+
+    autoBtn.addEventListener("click", () => {
+      if (mode === "playing") return setMode("paused");
+      holds.delete("focus");
+      holds.delete("hover");
+      if (cur === panels.length - 1) {
+        mode = "playing";
+        select(0, "auto");
+        autoBtn.setAttribute("aria-pressed", "true");
+      } else setMode("playing");
+    });
+
+    // Any click or key inside the player (other than the toggle) hands control to the visitor
+    const takeOver = (e: Event) => {
+      if (autoBtn.contains(e.target as Node)) return;
+      if (mode === "playing") setMode("paused");
+      else if (mode === "idle") mode = "paused";
+    };
+    root.addEventListener("pointerdown", takeOver);
+    root.addEventListener("keydown", takeOver);
+    root.addEventListener("pointerenter", (e) => {
+      if ((e as PointerEvent).pointerType !== "mouse") return;
+      holds.add("hover");
+      syncHold();
+    });
+    root.addEventListener("pointerleave", () => {
+      holds.delete("hover");
+      syncHold();
+    });
+    root.addEventListener("focusin", (e) => {
+      if (e.target === autoBtn) return;
+      holds.add("focus");
+      syncHold();
+    });
+    root.addEventListener("focusout", (e) => {
+      if (root.contains(e.relatedTarget as Node)) return;
+      holds.delete("focus");
+      syncHold();
+    });
+
+    // In view: ≥ 55% of the player, or ≥ 55% of the screen when the player is taller than it
+    const io = new IntersectionObserver(
+      ([e]) => {
+        const vis = e.intersectionRatio >= 0.55 || e.intersectionRect.height >= 0.55 * window.innerHeight;
+        if (e.isIntersecting && !seen && e.intersectionRect.height >= 0.3 * Math.min(window.innerHeight, e.boundingClientRect.height)) {
+          seen = true;
+          panels[cur].dispatchEvent(new CustomEvent("walk:enter"));
+        }
+        if (vis) {
+          holds.delete("view");
+          if (mode === "idle" && !reducedMotion()) setMode("playing");
+        } else holds.add("view");
+        syncHold();
+      },
+      { threshold: Array.from({ length: 21 }, (_, k) => k / 20) },
+    );
+    io.observe(root);
+
+    // ---------- Tabs, buttons, keys, swipe ----------
+    tabs.forEach((t, i) => t.addEventListener("click", () => select(i)));
+    rail.addEventListener("keydown", (e) => {
+      const map: Record<string, number> = { ArrowRight: cur + 1, ArrowLeft: cur - 1, Home: 0, End: tabs.length - 1 };
+      if (!(e.key in map)) return;
+      e.preventDefault();
+      let i = map[e.key];
+      if (i < 0) i = tabs.length - 1;
+      if (i >= tabs.length) i = 0;
+      select(i, "user", true);
+    });
+    back.addEventListener("click", () => select(cur - 1));
+    next.addEventListener("click", () => select(cur === panels.length - 1 ? 0 : cur + 1));
+
+    root.querySelectorAll<HTMLElement>("[data-swipe]").forEach((zone) => {
+      let x0 = 0;
+      let y0 = 0;
+      let id = -1;
+      zone.addEventListener("pointerdown", (e) => {
+        if (e.pointerType === "mouse") return;
+        id = e.pointerId;
+        x0 = e.clientX;
+        y0 = e.clientY;
+      });
+      zone.addEventListener("pointerup", (e) => {
+        if (e.pointerId !== id) return;
+        id = -1;
+        const dx = e.clientX - x0;
+        const dy = e.clientY - y0;
+        if (Math.abs(dx) > 40 && Math.abs(dx) > Math.abs(dy) * 1.2) select(cur + (dx < 0 ? 1 : -1));
+      });
+      zone.addEventListener("pointercancel", () => (id = -1));
+    });
+
+    updateChrome();
+  }
+</script>

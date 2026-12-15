@@ -1,0 +1,401 @@
+---
+// Step 5 · Price: the risk-adjusted value, a seeded Monte Carlo fan of land values against the asking price, and the
+// three valuations. The sample paths are simulated in the browser from the recorded inputs.
+import s35 from "../../data/survey35.json";
+import { inr, int } from "../../lib/format";
+
+const q = s35.quote;
+const V = s35.parcel.value_inr;
+const p = s35.risk.probability;
+const t = q.cure_months / 12;
+const S0 = V * (1 - p * q.lgd) * Math.exp(-q.rate * t); // = q.spot_inr
+const gapPct = ((q.monte_carlo_inr - q.lattice_inr) / q.lattice_inr) * 100;
+const cfg = JSON.stringify({ S0: q.spot_inr, K: q.strike_inr, r: q.rate, sigma: q.volatility, days: q.days, T: q.years });
+---
+
+<div class="price" data-vis="price" data-cfg={cfg}>
+  <div class="eq well">
+    <p class="eq-formula">
+      <span class="v">S<sub>0</sub></span> = <span class="v">V</span> × (1 − <span class="v">p</span> × LGD) × e<sup>−<span class="v">r</span> × <span class="v">t</span></sup>
+    </p>
+    <p class="eq-nums num">
+      <span class="grp">{inr(V)} × (1 − {p.toFixed(3)} × {q.lgd})</span>
+      <span class="grp">× e<sup>−{q.rate} × {t}</sup></span>
+      <span class="grp res">= {inr(S0)}</span>
+    </p>
+    <p class="caption">risk-adjusted value: {q.lgd * 100}% lost if the title fails; {q.cure_months} months to cure</p>
+  </div>
+
+  <figure class="fan">
+    <figcaption class="caption fan-unit">Land value, ₹ lakh</figcaption>
+    <div class="fan-grid">
+      <div class="yaxis" aria-hidden="true" data-yaxis></div>
+      <div class="plot" data-plot>
+        <svg class="paths" viewBox="0 0 1000 1000" preserveAspectRatio="none" role="img" data-paths aria-label=""></svg>
+        <div class="strike" data-strike><span>asking price<span data-above></span></span></div>
+        <div class="spot" data-spot><span class="num">today {inr(q.spot_inr)}</span></div>
+      </div>
+      <svg class="hist" viewBox="0 0 100 1000" preserveAspectRatio="none" aria-hidden="true" data-hist></svg>
+      <div></div>
+      <div class="xaxis caption num" aria-hidden="true"><span>Day 0</span><span>Day {q.days}</span></div>
+    </div>
+  </figure>
+
+  <div class="vals">
+    <div class="val">
+      <p class="val-label">{int(q.steps)}-step lattice</p>
+      <p class="val-num num">{inr(q.lattice_inr)}</p>
+      <p class="val-note">the price</p>
+    </div>
+    <div class="val">
+      <p class="val-label">200,000-path Monte Carlo</p>
+      <p class="val-num num">{inr(q.monte_carlo_inr)} <span class="pm">± {inr(q.monte_carlo_stderr_inr)}</span></p>
+      <p class="val-note">the check, <span class="num">{gapPct.toFixed(2)}%</span> apart</p>
+    </div>
+    <div class="val">
+      <p class="val-label">Risk-blind DCF</p>
+      <p class="val-num num">{inr(q.static_dcf_inr)}</p>
+    </div>
+  </div>
+  <p class="insight small">A risk-blind spreadsheet values this right at ₹0. Waiting has value, and the option prices it.</p>
+  <p class="caption">Sample paths drawn in your browser with the recorded inputs. The recorded price used 200,000.</p>
+</div>
+
+<style>
+  .price {
+    display: grid;
+    gap: var(--s-4);
+  }
+  .price > * {
+    min-width: 0;
+  }
+  .eq {
+    display: grid;
+    gap: var(--s-2);
+    padding: var(--s-4) var(--s-5);
+  }
+  .eq-formula {
+    color: var(--text-2);
+    font-size: var(--text-small);
+  }
+  .v {
+    font-style: italic;
+  }
+  sub,
+  sup {
+    font-size: 0.7em;
+    line-height: 0;
+  }
+  .eq-nums {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0 0.35em;
+    color: var(--text);
+    font-size: clamp(0.9375rem, 0.85rem + 0.35vw, 1.0625rem);
+    font-weight: 500;
+  }
+  .grp {
+    white-space: nowrap;
+  }
+  .res {
+    font-weight: 600;
+  }
+
+  .fan-grid {
+    display: grid;
+    grid-template-columns: 40px minmax(0, 1fr) 56px;
+    grid-template-rows: 200px auto;
+    column-gap: 0;
+    row-gap: 6px;
+  }
+  .yaxis {
+    position: relative;
+  }
+  .fan {
+    display: grid;
+    gap: var(--s-2);
+  }
+  .fan-unit {
+    color: var(--text-4);
+  }
+  .yaxis :global(span) {
+    position: absolute;
+    right: 8px;
+    color: var(--text-4);
+    font-size: 0.75rem;
+    line-height: 1;
+    transform: translateY(-50%);
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+  }
+  .plot {
+    position: relative;
+    border-left: 1px solid var(--chart-axis);
+    border-bottom: 1px solid var(--chart-axis);
+  }
+  .paths {
+    clip-path: inset(-6px -6px -6px -6px);
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    overflow: visible;
+  }
+  .paths :global(path) {
+    fill: none;
+    vector-effect: non-scaling-stroke;
+    stroke-linejoin: round;
+  }
+  .paths :global(.lo) {
+    stroke: var(--text-4);
+    stroke-opacity: 0.32;
+    stroke-width: 1;
+  }
+  .paths :global(.hi) {
+    stroke: var(--text);
+    stroke-opacity: 0.95;
+    stroke-width: 1.4;
+  }
+  .paths :global(.grid) {
+    stroke: var(--chart-grid);
+    stroke-width: 1;
+  }
+  .strike {
+    position: absolute;
+    right: -56px;
+    left: 0;
+    height: 0;
+    border-top: 1.5px dashed var(--text-2);
+  }
+  .strike > span,
+  .spot > span {
+    position: absolute;
+    bottom: 4px;
+    color: var(--text-2);
+    font-size: 0.75rem;
+    font-weight: 500;
+    white-space: nowrap;
+  }
+  .strike > span {
+    left: 10px;
+    right: 66px;
+    white-space: normal;
+    line-height: 1.3;
+  }
+  .strike span,
+  .spot span {
+    text-shadow:
+      0 0 3px #191512,
+      0 0 6px #191512;
+  }
+  .spot {
+    position: absolute;
+    left: 0;
+    height: 0;
+  }
+  .spot::before {
+    content: "";
+    position: absolute;
+    top: -4px;
+    left: -4px;
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: var(--text);
+  }
+  .spot span {
+    bottom: auto;
+    top: 10px;
+    left: 8px;
+    color: var(--text-3);
+  }
+  .hist {
+    width: 100%;
+    height: 100%;
+    border-bottom: 1px solid var(--chart-axis);
+  }
+  .hist :global(rect) {
+    fill: var(--text-4);
+    fill-opacity: 0.5;
+    transform-origin: 0 0;
+  }
+  .hist :global(rect.hi) {
+    fill: var(--text);
+    fill-opacity: 0.9;
+  }
+  .xaxis {
+    display: flex;
+    justify-content: space-between;
+    color: var(--text-4);
+  }
+
+  .vals {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    border: 1px solid var(--line-2);
+    border-radius: var(--r-md);
+    overflow: hidden;
+  }
+  .val {
+    display: grid;
+    align-content: start;
+    gap: 2px;
+    padding: var(--s-3) var(--s-4);
+    background: var(--bg-deep);
+  }
+  .val + .val {
+    border-left: 1px solid var(--line-2);
+  }
+  .val-label,
+  .val-note {
+    color: var(--text-3);
+    font-size: var(--text-label);
+  }
+  .val-num {
+    color: var(--text);
+    font-size: 1.25rem;
+    font-weight: 500;
+    letter-spacing: -0.01em;
+  }
+  .pm {
+    color: var(--text-3);
+    font-size: var(--text-label);
+    font-weight: 400;
+    letter-spacing: 0;
+  }
+  .insight {
+    color: var(--text-2);
+  }
+
+  @container (max-width: 340px) {
+    .grp {
+      white-space: normal;
+    }
+    .eq {
+      padding: var(--s-3) var(--s-4);
+    }
+  }
+  @container (max-width: 520px) {
+    .fan-grid {
+      grid-template-columns: 34px minmax(0, 1fr) 40px;
+      grid-template-rows: 180px auto;
+    }
+    .strike {
+      right: -40px;
+    }
+    .vals {
+      grid-template-columns: minmax(0, 1fr);
+    }
+    .val + .val {
+      border-left: 0;
+      border-top: 1px solid var(--line-2);
+    }
+    .val {
+      grid-template-columns: minmax(0, 1fr) auto;
+      align-items: baseline;
+      column-gap: var(--s-3);
+    }
+    .val-num {
+      grid-row: 1 / span 2;
+      grid-column: 2;
+      text-align: right;
+    }
+  }
+</style>
+
+<script>
+  import { enter, onStep, mulberry32, EASE_IN_OUT } from "../../lib/walk-anim";
+
+  const NS = "http://www.w3.org/2000/svg";
+  const N = 120;
+  const STEPS = 60;
+
+  document.querySelectorAll<HTMLElement>('[data-vis="price"]').forEach((root) => {
+    const c = JSON.parse(root.dataset.cfg!) as { S0: number; K: number; r: number; sigma: number; days: number; T: number };
+    // Geometric Brownian motion under the risk-neutral drift, seeded so every visitor sees the same fan
+    const rand = mulberry32(42);
+    const gauss = () => {
+      const u = 1 - rand();
+      const v = rand();
+      return Math.sqrt(-2 * Math.log(u)) * Math.cos(2 * Math.PI * v);
+    };
+    const dt = c.T / STEPS;
+    const drift = (c.r - (c.sigma * c.sigma) / 2) * dt;
+    const vol = c.sigma * Math.sqrt(dt);
+    const paths: number[][] = [];
+    for (let i = 0; i < N; i++) {
+      const s = [c.S0];
+      for (let k = 0; k < STEPS; k++) s.push(s[k] * Math.exp(drift + vol * gauss()));
+      paths.push(s);
+    }
+    const all = paths.flat();
+    const lakh = 1e5;
+    const lo = Math.floor(Math.min(...all) / lakh / 10) * 10;
+    const hi = Math.ceil(Math.max(c.K, ...all) / lakh / 10) * 10;
+    const y = (v: number) => (1 - (v / lakh - lo) / (hi - lo)) * 1000;
+
+    const svg = root.querySelector<SVGSVGElement>("[data-paths]")!;
+    const ends = paths.map((s) => s[STEPS]);
+    const above = ends.filter((e) => e > c.K).length;
+    const frag = document.createDocumentFragment();
+    for (let g = lo + 10; g < hi; g += 10) {
+      const l = document.createElementNS(NS, "path");
+      l.setAttribute("d", `M0 ${y(g * lakh)}H1000`);
+      l.setAttribute("class", "grid");
+      frag.append(l);
+    }
+    // Paths that end below the asking price first, the few that finish above it on top
+    const order = paths.map((_, i) => i).sort((a, b) => Number(ends[a] > c.K) - Number(ends[b] > c.K));
+    for (const i of order) {
+      const s = paths[i];
+      const el = document.createElementNS(NS, "path");
+      el.setAttribute("d", s.map((v, k) => `${k ? "L" : "M"}${((k / STEPS) * 1000).toFixed(1)} ${y(v).toFixed(1)}`).join(""));
+      el.setAttribute("class", ends[i] > c.K ? "hi" : "lo");
+      frag.append(el);
+    }
+    svg.append(frag);
+    svg.setAttribute(
+      "aria-label",
+      `${N} simulated land values over ${c.days} days, starting at ₹${(c.S0 / lakh).toFixed(1)} lakh. ${above} of ${N} end above the asking price of ₹${(c.K / lakh).toFixed(1)} lakh.`,
+    );
+
+    // Axis labels, the asking price and today's value, positioned in the same 0–1000 space
+    const yaxis = root.querySelector<HTMLElement>("[data-yaxis]")!;
+    for (let g = lo; g <= hi; g += 20) {
+      const sp = document.createElement("span");
+      sp.textContent = String(g);
+      sp.style.top = `${y(g * lakh) / 10}%`;
+      yaxis.append(sp);
+    }
+    root.querySelector<HTMLElement>("[data-strike]")!.style.top = `${y(c.K) / 10}%`;
+    root.querySelector<HTMLElement>("[data-spot]")!.style.top = `${y(c.S0) / 10}%`;
+
+    // Histogram of the end values on the right edge, same y scale
+    const hist = root.querySelector<SVGSVGElement>("[data-hist]")!;
+    const BINS = 24;
+    const bw = 1000 / BINS;
+    const counts = new Array(BINS).fill(0);
+    for (const e of ends) counts[Math.min(BINS - 1, Math.max(0, Math.floor(y(e) / bw)))]++;
+    const peak = Math.max(...counts);
+    counts.forEach((n, b) => {
+      if (!n) return;
+      const r = document.createElementNS(NS, "rect");
+      r.setAttribute("x", "6");
+      r.setAttribute("y", String(b * bw + 3));
+      r.setAttribute("width", String((n / peak) * 90));
+      r.setAttribute("height", String(bw - 6));
+      if ((b + 0.5) * bw < y(c.K)) r.setAttribute("class", "hi");
+      hist.append(r);
+    });
+    root.querySelector<HTMLElement>("[data-above]")!.textContent = ` · ${above} of ${N} paths end above it`;
+
+    onStep(root, () => {
+      enter(svg, { clipPath: "inset(-6px 100% -6px -6px)" }, { duration: 1400, delay: 250, easing: EASE_IN_OUT });
+      enter(root.querySelector(".strike")!, { opacity: 0 }, { duration: 400, delay: 100 });
+      enter(hist, { opacity: 0, transform: "translateX(-8px)" }, { duration: 500, delay: 1500 });
+      enter(root.querySelector("[data-above]")!, { opacity: 0 }, { duration: 400, delay: 1650 });
+      enter(root.querySelector(".eq-nums")!, { opacity: 0, transform: "translateY(6px)" }, { delay: 80 });
+      root.querySelectorAll(".val").forEach((v, i) => enter(v, { opacity: 0, transform: "translateY(8px)" }, { delay: 1500 + i * 90 }));
+    });
+  });
+</script>

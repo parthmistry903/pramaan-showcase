@@ -1,0 +1,84 @@
+---
+// The 1200×630 social card, rendered to public/og.png by scripts/og.sh while the dev server runs. Not for visitors.
+import Base from "../layouts/Base.astro";
+import LandPlate from "../components/hero/LandPlate.astro";
+---
+
+<Base title="Pramaan · OG card" noindex>
+  <script is:inline>
+    // A still frame: every animation lands in its final state
+    document.documentElement.dataset.motion = "reduce";
+  </script>
+  <main class="og">
+    <div class="og-copy">
+      <img src="/favicon.svg" width="64" height="64" alt="" />
+      <h1 class="display">Proof before payment.</h1>
+      <p class="og-sub">Title-risk intelligence for Indian land.</p>
+      <p class="og-url">pramaan.parthmistry.me</p>
+    </div>
+    <div class="og-plate">
+      <LandPlate />
+    </div>
+  </main>
+</Base>
+
+<style>
+  .og {
+    position: relative;
+    display: grid;
+    grid-template-columns: 500px 1fr;
+    align-items: center;
+    width: 1200px;
+    height: 630px;
+    padding: 0 0 0 72px;
+    overflow: hidden;
+    background: var(--bg);
+  }
+
+  .og::before {
+    content: "";
+    position: absolute;
+    inset: -40% -20% auto auto;
+    width: 900px;
+    height: 800px;
+    background: radial-gradient(closest-side, rgb(211 56 34 / 0.2), transparent);
+  }
+
+  .og-copy {
+    position: relative;
+    z-index: 1;
+    display: grid;
+    gap: 24px;
+  }
+
+  .og-copy img {
+    border-radius: 16px;
+  }
+
+  .og .display {
+    font-size: 76px;
+  }
+
+  .og-sub {
+    color: var(--text-3);
+    font-size: 27px;
+    white-space: nowrap;
+    font-stretch: var(--stretch-display);
+    font-weight: 500;
+    line-height: 1.15;
+    letter-spacing: -0.02em;
+  }
+
+  .og-url {
+    margin-top: 16px;
+    color: var(--accent-ink);
+    font-size: 20px;
+    font-weight: 500;
+  }
+
+  .og-plate {
+    position: relative;
+    width: 690px;
+    margin: 40px 0 0 -40px;
+  }
+</style>

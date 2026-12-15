@@ -1,0 +1,1047 @@
+---
+// 04 · How it's built: the six services (plus the browser, the seed job and Caddy) with three one-shot request traces,
+// three design rules, the escrow move in code, the recording pipeline, the stack and the design decisions.
+import SectionHead from "../SectionHead.astro";
+import Icon from "../Icon.astro";
+
+type NodeId = "browser" | "caddy" | "web" | "api" | "db" | "seed" | "redis" | "worker";
+const nodes: { id: NodeId; name: string; sub?: string; col: number; row: number; dashed?: boolean }[] = [
+  { id: "browser", name: "Browser", col: 1, row: 1 },
+  { id: "caddy", name: "caddy", sub: "production: HTTPS, compression", col: 2, row: 1, dashed: true },
+  { id: "web", name: "web", sub: "Next.js 16 · React 19", col: 3, row: 1 },
+  { id: "api", name: "api", sub: "FastAPI · Pydantic", col: 4, row: 1 },
+  { id: "db", name: "db", sub: "PostgreSQL 19 + PostGIS 3.7", col: 5, row: 1 },
+  { id: "seed", name: "seed", sub: "runs once: generate, load, train, score", col: 6, row: 1 },
+  { id: "redis", name: "redis", sub: "Redis 8: queue, cache, rate limits", col: 4, row: 2 },
+  { id: "worker", name: "worker", sub: "Celery 5: score, quote, retrain", col: 5, row: 2 },
+];
+
+// Each step lists the hops its trace draws, in order (a hop back toward the browser draws on a parallel lane).
+// `lit` nodes light without a hop (work done inside one service).
+type Step = { text: string; hops?: [NodeId, NodeId][]; lit?: NodeId[] };
+const IN: [NodeId, NodeId][] = [
+  ["browser", "caddy"],
+  ["caddy", "web"],
+];
+const traces: { id: string; label: string; steps: Step[] }[] = [
+  {
+    id: "open",
+    label: "Open a parcel",
+    steps: [
+      { text: "The browser asks `web` for `/api/v1/parcels/2535`.", hops: IN },
+      { text: "`web` forwards it to `api` on the same origin, so the session stays an httpOnly cookie and there is no CORS.", hops: [["web", "api"]] },
+      { text: "`api` checks Redis; a cached parcel returns at once.", hops: [["api", "redis"]] },
+      { text: "On a miss, one query set loads the bundle, with area and zone overlap from PostGIS.", hops: [["api", "db"]] },
+      { text: "The chain and gap engines run on the bundle: pure functions, no I/O.", lit: ["api"] },
+      { text: "The dossier renders.", hops: [["api", "web"], ["web", "caddy"], ["caddy", "browser"]] },
+    ],
+  },
+  {
+    id: "rescore",
+    label: "Re-score it",
+    steps: [
+      { text: "`api` answers `202` with a job id at once.", hops: [...IN, ["web", "api"]] },
+      { text: "Redis queues the job.", hops: [["api", "redis"]] },
+      { text: "The Celery worker loads the bundle and runs the rules, the features, XGBoost and TreeSHAP.", hops: [["redis", "worker"], ["worker", "db"]] },
+      { text: "It writes a `risk_scores` row and clears the cached parcel.", hops: [["db", "worker"], ["worker", "redis"]] },
+      { text: "The page polls `/jobs/{id}` until it reads SUCCESS.", hops: [...IN, ["web", "api"]] },
+    ],
+  },
+  {
+    id: "pay",
+    label: "Pay the bayana",
+    steps: [
+      { text: "`api` claims the Idempotency-Key.", hops: [...IN, ["web", "api"]] },
+      { text: "It locks the option's row (`SELECT … FOR UPDATE`).", hops: [["api", "db"]] },
+      { text: "It checks the version; a stale one gets `409`.", lit: ["db"] },
+      { text: "It locks the buyer's row and sums the wallet from the ledger.", lit: ["db"] },
+      { text: "It writes two balanced ledger legs.", lit: ["db"] },
+      { text: "It commits: all of it, or none of it.", lit: ["db"] },
+    ],
+  },
+];
+const code = (t: string) => t.replace(/`([^`]+)`/g, '<code class="mono">$1</code>');
+const traceData = JSON.stringify(traces.map((t) => t.steps.map((s) => ({ hops: s.hops ?? [], lit: s.lit ?? [] }))));
+
+const rules = [
+  {
+    title: "Engines are pure functions.",
+    body: "Routes load a parcel's bundle, hand it to an engine and save the result, so every rule is tested in milliseconds with no database.",
+  },
+  { title: "Rules before ML.", body: "Rules find the defects the records prove; the model weighs only what rules can't decide." },
+  {
+    title: "Slow work goes to Celery.",
+    body: "Scoring, Monte Carlo pricing and retraining run on a worker with retries and a dead-letter list; the page polls the job.",
+  },
+];
+
+// The escrow move, hand-highlighted: keywords in --text, comments in --text-3, marked lines carry a gutter bar
+const source = `def transition(option_id, body, db, user, key):
+    if saved := idempotency.claim(db, key, user.id, request_hash(body)):
+        return saved                              # a retry gets the first answer back
+    option = db.get(Option, option_id, with_for_update=True)   # SELECT … FOR UPDATE
+    if option.version != body.expected_version:
+        raise HTTPException(409, "This option changed since you read it")
+    moves = escrow.transition(option.state, body.to, terms, today)
+    db.get(User, user.id, with_for_update={"key_share": True})  # FOR NO KEY UPDATE
+    db.execute(insert(LedgerEntry), escrow.legs(moves))          # debit = credit, always
+    option.state, option.version = body.to, option.version + 1
+    idempotency.remember(db, key, result)
+    db.commit()                                   # all of it, or none of it`;
+const marked = new Set([4, 5, 8]);
+const esc = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+const lines = source.split("\n").map((line, i) => {
+  const hashAt = line.indexOf("#");
+  const body = hashAt >= 0 ? line.slice(0, hashAt) : line;
+  const comment = hashAt >= 0 ? line.slice(hashAt) : "";
+  const html =
+    esc(body)
+      .replace(/("[^"]*")/g, '<span class="tk-str">$1</span>')
+      .replace(/\b(def|if|return|raise|True)\b|(:=)/g, '<span class="tk-kw">$&</span>') +
+    (comment ? `<span class="tk-cm">${esc(comment)}</span>` : "");
+  return { n: i + 1, html, mark: marked.has(i + 1) };
+});
+
+const pipeline = ["Running stack", "make snapshot", "JSON in the repo", "Cloudflare Pages"];
+
+const stack = [
+  ["Frontend", "Next.js 16, React 19, TypeScript, SWR, MapLibre GL"],
+  ["API", "FastAPI, Pydantic, SQLAlchemy 2, JWT in an httpOnly cookie"],
+  ["Data", "PostgreSQL 19 with PostGIS 3.7, Redis 8"],
+  ["Jobs", "Celery 5 with retries, backoff and a dead-letter list"],
+  ["ML and pricing", "XGBoost with TreeSHAP, scikit-learn, pandas, NumPy"],
+  ["Quality", "pytest, Playwright, axe, k6, ruff, ESLint, GitHub Actions"],
+  ["Delivery", "Docker Compose, Caddy, Cloudflare Pages, GitHub Codespaces"],
+];
+
+const decisions = [
+  ["Rules first, ML second", "One model for everything", "Records prove a broken chain; the model weighs only what rules cannot decide"],
+  ["A calibrated probability with abstention", "A raw score", "A 20% score should mean about 1 in 5, and thin evidence should reach a person"],
+  ["Flags computed on read", "A flags table", "Derived data that is never stored cannot go stale"],
+  ["A same-origin proxy and an httpOnly cookie", "Tokens in localStorage", "No CORS, and page scripts can never read the session"],
+  ["Polling `/jobs/{id}`", "WebSockets", "Jobs take milliseconds to seconds; polling is simpler and enough"],
+  ["A recorded snapshot for the public link", "An always-on server", "Free and always up, and every number stays the backend's own"],
+];
+---
+
+<section class="section arch" id="architecture" aria-labelledby="arch-title">
+  <div class="container">
+    <SectionHead index="04" label="How it's built" id="arch-title" title="Six services. One command.">
+      <p class="lede" data-reveal style="--i: 2">
+        <code class="mono">make up</code> builds the stack, generates 10,000 parcels, trains the model and scores every
+        parcel in about a minute.
+      </p>
+    </SectionHead>
+
+    <!-- System diagram with three one-shot request traces -->
+    <div class="trace" data-trace data-steps={traceData} data-reveal>
+      <div class="trace-tabs" role="tablist" aria-label="Trace a request">
+        {
+          traces.map((t, i) => (
+            <button
+              class="trace-tab"
+              type="button"
+              role="tab"
+              id={`tab-${t.id}`}
+              aria-controls={`steps-${t.id}`}
+              aria-selected={i === 0 ? "true" : "false"}
+              tabindex={i === 0 ? 0 : -1}
+              data-tab={i}
+            >
+              {t.label}
+            </button>
+          ))
+        }
+      </div>
+
+      <div class="diagram" data-diagram aria-hidden="true">
+        <svg class="wires" data-wires></svg>
+        {
+          nodes.map((n) => (
+            <div
+              class:list={["node", { dashed: n.dashed }]}
+              data-node={n.id}
+              style={`--c: ${n.col}; --r: ${n.row}`}
+            >
+              <span class="node-name">{n.name}</span>
+              {n.sub && <span class="node-sub">{n.sub}</span>}
+            </div>
+          ))
+        }
+      </div>
+
+      {
+        traces.map((t, i) => (
+          <ol
+            class="steps"
+            role="tabpanel"
+            id={`steps-${t.id}`}
+            aria-labelledby={`tab-${t.id}`}
+            hidden={i !== 0}
+            data-panel={i}
+            style={`--n: ${t.steps.length}`}
+          >
+            {t.steps.map((s, j) => (
+              <li class="step" data-step={j}>
+                <span class="step-n num">{j + 1}</span>
+                <span class="step-text" set:html={code(s.text)} />
+              </li>
+            ))}
+          </ol>
+        ))
+      }
+    </div>
+
+    <!-- Three rules -->
+    <ul class="rules" role="list">
+      {
+        rules.map((r, i) => (
+          <li class="rule" data-reveal style={`--i: ${i}`}>
+            <h3 class="h4">{r.title}</h3>
+            <p class="small">{r.body}</p>
+          </li>
+        ))
+      }
+    </ul>
+
+    <div class="pair">
+      <!-- The code -->
+      <figure class="card code-card" data-reveal>
+        <h3 class="h4 code-title">The move that can't pay twice</h3>
+        <div class="code-well" tabindex="0" role="region" aria-label="routes/options.py, simplified">
+          <pre class="code"><code>{lines.map((l) => <span class:list={["ln", { mark: l.mark }]}><span class="ln-n" aria-hidden="true">{l.n}</span><span set:html={l.html} /></span>)}</code></pre>
+        </div>
+        <figcaption class="caption"><code class="mono">routes/options.py</code>, simplified.</figcaption>
+      </figure>
+
+      <!-- The recording -->
+      <div class="recording" data-reveal style="--i: 1">
+        <h3 class="h3">The live demo is a recording.</h3>
+        <ol class="pipe" role="list">
+          {
+            pipeline.map((p, i) => (
+              <li class="pipe-step">
+                <span class:list={["chip", { mono: p === "make snapshot" }]}>{p}</span>
+                {i < pipeline.length - 1 && <Icon name="arrow-right" size={16} class="pipe-arrow" />}
+              </li>
+            ))
+          }
+        </ol>
+        <p class="prose">
+          <code class="mono">make snapshot</code> calls the real API in process and lets the real worker price every quote.
+          The static site looks the answers up, so no engine, model or price exists twice. Codespaces boots the full stack
+          in one click.
+        </p>
+      </div>
+    </div>
+
+    <!-- The stack and the decisions -->
+    <div class="stack-wrap" data-reveal>
+      <h3 class="h4 stack-title">The stack</h3>
+      <table class="stack">
+        <caption class="sr-only">The stack, by layer</caption>
+        <tbody>
+          {
+            stack.map(([layer, tools]) => (
+              <tr>
+                <th scope="row">{layer}</th>
+                <td>{tools}</td>
+              </tr>
+            ))
+          }
+        </tbody>
+      </table>
+
+      <details class="decisions">
+        <summary>
+          <span>Six design decisions</span>
+          <span class="summary-glyph" aria-hidden="true">+</span>
+        </summary>
+        <div class="decisions-scroll">
+          <table class="dtable">
+            <thead>
+              <tr>
+                <th scope="col">Choice</th>
+                <th scope="col">Over</th>
+                <th scope="col">Why</th>
+              </tr>
+            </thead>
+            <tbody>
+              {
+                decisions.map(([choice, over, why]) => (
+                  <tr>
+                    <th scope="row" set:html={code(choice)} />
+                    <td class="over">{over}</td>
+                    <td>{why}</td>
+                  </tr>
+                ))
+              }
+            </tbody>
+          </table>
+        </div>
+      </details>
+    </div>
+  </div>
+</section>
+
+<style>
+  /* ---------- Trace ---------- */
+  .trace {
+    display: grid;
+    gap: var(--s-6);
+    padding: clamp(var(--s-5), 3vw, var(--s-8));
+    border: 1px solid var(--line-2);
+    border-radius: var(--r-lg);
+    background: var(--surface);
+    box-shadow: var(--shadow-1);
+  }
+
+  .trace-tabs {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--s-1);
+    width: fit-content;
+    max-width: 100%;
+    padding: var(--s-1);
+    border: 1px solid var(--line);
+    border-radius: var(--r-pill);
+    background: var(--bg-deep);
+  }
+
+  .trace-tab {
+    min-height: 2.75rem;
+    padding: 0 1rem;
+    border: 1px solid transparent;
+    border-radius: var(--r-pill);
+    background: transparent;
+    color: var(--text-3);
+    font-size: 0.875rem;
+    font-weight: 500;
+    transition:
+      color var(--dur-1) var(--ease-out),
+      background-color var(--dur-1) var(--ease-out),
+      transform var(--dur-1) var(--ease-out);
+  }
+
+  .trace-tab:active {
+    transform: scale(0.97);
+  }
+
+  .trace-tab[aria-selected="true"] {
+    border-color: var(--line-2);
+    background: var(--surface-2);
+    color: var(--text);
+  }
+
+  @media (hover: hover) {
+    .trace-tab:hover {
+      color: var(--text);
+    }
+  }
+
+  /* Narrow phones: the three tabs stack in a rounded well */
+  @media (max-width: 519px) {
+    .trace-tabs {
+      display: grid;
+      width: 100%;
+      border-radius: var(--r-md);
+    }
+    .trace-tab {
+      border-radius: calc(var(--r-md) - 4px);
+      text-align: left;
+    }
+  }
+
+  /* Phones: a vertical spine with a rail on the left */
+  .diagram {
+    position: relative;
+    display: grid;
+    gap: var(--s-2);
+    padding-left: var(--s-6);
+  }
+
+  .diagram::before {
+    content: "";
+    position: absolute;
+    top: var(--s-5);
+    bottom: var(--s-5);
+    left: 7px;
+    width: 1px;
+    background: var(--line-2);
+  }
+
+  .wires {
+    display: none;
+  }
+
+  .node {
+    position: relative;
+    z-index: 1;
+    display: grid;
+    align-content: start;
+    gap: 2px;
+    padding: var(--s-3) var(--s-4);
+    border: 1px solid var(--line-2);
+    border-radius: var(--r-md);
+    background: var(--surface-2);
+    transition:
+      border-color var(--dur-2) var(--ease-out),
+      box-shadow var(--dur-2) var(--ease-out);
+  }
+
+  /* The rail's stop for this node */
+  .node::before {
+    content: "";
+    position: absolute;
+    top: 50%;
+    left: calc(-1 * var(--s-6) + 3px);
+    width: 9px;
+    height: 9px;
+    margin-top: -4.5px;
+    border: 1px solid var(--line-3);
+    border-radius: 50%;
+    background: var(--surface);
+    transition:
+      background-color var(--dur-2) var(--ease-out),
+      border-color var(--dur-2) var(--ease-out);
+  }
+
+  .node.dashed {
+    border-style: dashed;
+    background: var(--surface);
+  }
+
+  .node-name {
+    color: var(--text-2);
+    font-family: var(--font-mono);
+    font-size: 0.875rem;
+    font-weight: 500;
+    transition: color var(--dur-2) var(--ease-out);
+  }
+
+  [data-node="browser"] .node-name {
+    font-family: var(--font-sans);
+  }
+
+  .node-sub {
+    color: var(--text-3);
+    font-size: 0.75rem;
+    line-height: 1.4;
+  }
+
+  .node.is-lit {
+    border-color: var(--accent-ink);
+    box-shadow: 0 0 0 3px var(--accent-soft);
+  }
+
+  .node.is-lit .node-name {
+    color: var(--text);
+  }
+
+  .node.is-lit::before {
+    border-color: var(--accent-ink);
+    background: var(--accent-ink);
+  }
+
+  /* Phone order follows the flow of a request */
+  [data-node="browser"] { order: 1; }
+  [data-node="caddy"] { order: 2; }
+  [data-node="web"] { order: 3; }
+  [data-node="api"] { order: 4; }
+  [data-node="redis"] { order: 5; }
+  [data-node="worker"] { order: 6; }
+  [data-node="db"] { order: 7; }
+  [data-node="seed"] { order: 8; }
+
+  /* Wide: the grid diagram with an SVG wire layer behind the nodes */
+  @media (min-width: 960px) {
+    .diagram {
+      grid-template-columns: repeat(6, minmax(0, 1fr));
+      column-gap: clamp(28px, 4vw, 56px);
+      row-gap: var(--s-12);
+      padding: var(--s-4) 0;
+    }
+
+    .diagram::before,
+    .node::before {
+      display: none;
+    }
+
+    .node {
+      grid-column: var(--c);
+      grid-row: var(--r);
+      align-self: stretch;
+      order: 0;
+    }
+
+    .wires {
+      display: block;
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      overflow: visible;
+    }
+  }
+
+  .wires :global(.wire) {
+    fill: none;
+    stroke: var(--line-2);
+    stroke-width: 1;
+  }
+
+  .wires :global(.hop) {
+    fill: none;
+    stroke: var(--accent-ink);
+    stroke-width: 1.5;
+    stroke-linecap: round;
+    stroke-dasharray: 1;
+  }
+
+  .wires :global(.hop-head) {
+    fill: var(--accent-ink);
+  }
+
+  /* The numbered steps of the chosen trace */
+  .steps {
+    display: grid;
+    gap: var(--s-3);
+    margin: 0;
+    padding: var(--s-5) 0 0;
+    border-top: 1px solid var(--line);
+    list-style: none;
+  }
+
+  .steps[hidden] {
+    display: none;
+  }
+
+  .step {
+    display: grid;
+    align-content: start;
+    grid-template-columns: auto 1fr;
+    gap: var(--s-3);
+    align-items: start;
+    color: var(--text-3);
+    font-size: var(--text-small);
+    line-height: 1.5;
+    transition: color var(--dur-2) var(--ease-out);
+  }
+
+  .step-n {
+    display: inline-grid;
+    place-items: center;
+    width: 1.5rem;
+    height: 1.5rem;
+    border: 1px solid var(--line-2);
+    border-radius: 50%;
+    color: var(--text-3);
+    font-size: 0.75rem;
+    font-weight: 600;
+    transition:
+      color var(--dur-2) var(--ease-out),
+      border-color var(--dur-2) var(--ease-out),
+      background-color var(--dur-2) var(--ease-out);
+  }
+
+  .step.is-now,
+  .step.is-done {
+    color: var(--text-2);
+  }
+
+  .step.is-now .step-n {
+    border-color: var(--accent-ink);
+    background: var(--accent-ink);
+    color: var(--bg);
+  }
+
+  .step.is-done .step-n {
+    border-color: var(--accent-ink);
+    color: var(--accent-ink);
+  }
+
+  .step :global(code),
+  .lede code,
+  .prose code,
+  .caption code,
+  .dtable :global(code) {
+    color: var(--text);
+  }
+
+  .step-text {
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+
+  @media (min-width: 900px) {
+    .steps {
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: var(--s-5) var(--s-6);
+    }
+  }
+
+  @media (min-width: 1240px) {
+    .steps {
+      grid-template-columns: repeat(var(--n), minmax(0, 1fr));
+    }
+  }
+
+  @media (min-width: 900px) {
+    .step {
+      grid-template-columns: 1fr;
+      gap: var(--s-2);
+    }
+  }
+
+  /* ---------- Three rules ---------- */
+  .rules {
+    display: grid;
+    margin: clamp(var(--s-16), 7vw, var(--s-24)) 0 0;
+    border-top: 1px solid var(--line-2);
+  }
+
+  .rule {
+    display: grid;
+    gap: var(--s-2);
+    padding: var(--s-6) 0;
+    border-bottom: 1px solid var(--line);
+  }
+
+  .rule .small {
+    max-width: 40ch;
+  }
+
+  @media (min-width: 860px) {
+    .rules {
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+    }
+    .rule {
+      padding: var(--s-8) var(--s-8) var(--s-2);
+      border-bottom: 0;
+      border-left: 1px solid var(--line-2);
+    }
+    .rule:first-child {
+      padding-left: 0;
+      border-left: 0;
+    }
+  }
+
+  /* ---------- Code and recording ---------- */
+  .pair {
+    display: grid;
+    gap: clamp(var(--s-10), 5vw, var(--s-16));
+    margin-top: clamp(var(--s-16), 7vw, var(--s-24));
+    align-items: start;
+  }
+
+  .code-card {
+    display: grid;
+    gap: var(--s-4);
+    min-width: 0;
+    margin: 0;
+    padding: var(--s-5);
+  }
+
+  .code-title {
+    padding: 0 var(--s-1);
+  }
+
+  .code-well {
+    overflow-x: auto;
+    border: 1px solid var(--line);
+    border-radius: calc(var(--r-lg) - var(--s-5) + 4px);
+    background: var(--bg-deep);
+    overscroll-behavior-x: contain;
+  }
+
+  .code {
+    display: grid;
+    margin: 0;
+    padding: var(--s-4) var(--s-4) var(--s-4) 0;
+    color: var(--text-3);
+    font-family: var(--font-mono);
+    font-size: 0.75rem;
+    line-height: 1.75;
+    tab-size: 4;
+  }
+
+  .ln {
+    position: relative;
+    display: block;
+    width: max-content;
+    min-width: 100%;
+    padding-right: var(--s-4);
+  }
+
+  .ln-n {
+    display: inline-block;
+    width: 2.75rem;
+    padding-right: 1rem;
+    color: var(--text-4);
+    text-align: right;
+    user-select: none;
+  }
+
+  .ln.mark::before {
+    content: "";
+    position: absolute;
+    top: 0.3em;
+    bottom: 0.3em;
+    left: 0;
+    width: 2px;
+    border-radius: 2px;
+    background: var(--accent-ink);
+  }
+
+  .ln.mark {
+    background: linear-gradient(90deg, var(--accent-soft), transparent 70%);
+  }
+
+  .code :global(.tk-kw) {
+    color: var(--text);
+    font-weight: 500;
+  }
+  .code :global(.tk-str) {
+    color: var(--text-2);
+  }
+  .code :global(.tk-cm) {
+    color: var(--text-4);
+  }
+
+  .code-card .caption {
+    padding: 0 var(--s-1);
+  }
+
+  .recording {
+    display: grid;
+    gap: var(--s-5);
+    align-content: start;
+  }
+
+  .pipe {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--s-2);
+    margin: 0;
+  }
+
+  .pipe-step {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--s-2);
+  }
+
+  .pipe .chip {
+    min-height: 2rem;
+    background: var(--surface);
+    color: var(--text);
+  }
+
+  .pipe .chip.mono {
+    font-size: 0.75rem;
+  }
+
+  .pipe :global(.pipe-arrow) {
+    color: var(--text-4);
+  }
+
+  @media (min-width: 1024px) {
+    .pair {
+      grid-template-columns: minmax(0, 8fr) minmax(0, 4fr);
+    }
+    .recording {
+      padding-top: var(--s-5);
+    }
+  }
+
+  /* ---------- Stack and decisions ---------- */
+  .stack-wrap {
+    display: grid;
+    gap: var(--s-5);
+    margin-top: clamp(var(--s-16), 7vw, var(--s-24));
+  }
+
+  .stack {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: var(--text-small);
+  }
+
+  .stack th,
+  .stack td {
+    padding: var(--s-3) 0;
+    border-top: 1px solid var(--line);
+    text-align: left;
+    vertical-align: top;
+  }
+
+  .stack tr:last-child th,
+  .stack tr:last-child td {
+    border-bottom: 1px solid var(--line);
+  }
+
+  .stack th {
+    width: 34%;
+    padding-right: var(--s-4);
+    color: var(--text);
+    font-weight: 500;
+  }
+
+  .stack td {
+    color: var(--text-2);
+  }
+
+  @media (min-width: 860px) {
+    .stack th {
+      width: 22%;
+    }
+  }
+
+  .decisions {
+    border: 1px solid var(--line-2);
+    border-radius: var(--r-lg);
+    background: var(--surface);
+  }
+
+  .decisions summary {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--s-4);
+    min-height: 3.5rem;
+    padding: 0 var(--s-6);
+    border-radius: var(--r-lg);
+    color: var(--text);
+    font-weight: 500;
+    cursor: pointer;
+    list-style: none;
+  }
+
+  .decisions summary::-webkit-details-marker {
+    display: none;
+  }
+
+  .summary-glyph {
+    display: inline-grid;
+    place-items: center;
+    width: 1.75rem;
+    height: 1.75rem;
+    border: 1px solid var(--line-2);
+    border-radius: 50%;
+    color: var(--text-3);
+    transition: transform var(--dur-2) var(--ease-out);
+  }
+
+  .decisions[open] .summary-glyph {
+    transform: rotate(45deg);
+  }
+
+  .decisions-scroll {
+    overflow-x: auto;
+    padding: 0 var(--s-6) var(--s-5);
+  }
+
+  .dtable {
+    width: 100%;
+    min-width: 560px;
+    border-collapse: collapse;
+    font-size: var(--text-small);
+  }
+
+  .dtable th,
+  .dtable td {
+    padding: var(--s-3) var(--s-4) var(--s-3) 0;
+    border-top: 1px solid var(--line);
+    text-align: left;
+    vertical-align: top;
+  }
+
+  .dtable thead th {
+    color: var(--text-3);
+    font-size: var(--text-label);
+    font-weight: 500;
+  }
+
+  .dtable tbody th {
+    width: 30%;
+    color: var(--text);
+    font-weight: 500;
+  }
+
+  .dtable .over {
+    width: 22%;
+    color: var(--text-3);
+  }
+
+  .dtable td {
+    color: var(--text-2);
+  }
+</style>
+
+<script>
+  import { onceInView, reducedMotion } from "../../lib/motion";
+
+  type Hop = [string, string];
+  const root = document.querySelector<HTMLElement>("[data-trace]")!;
+  const data: { hops: Hop[]; lit: string[] }[][] = JSON.parse(root.dataset.steps!);
+  const diagram = root.querySelector<HTMLElement>("[data-diagram]")!;
+  const svg = root.querySelector<SVGSVGElement>("[data-wires]")!;
+  const tabs = [...root.querySelectorAll<HTMLButtonElement>("[data-tab]")];
+  const panels = [...root.querySelectorAll<HTMLElement>("[data-panel]")];
+  const nodes = new Map([...root.querySelectorAll<HTMLElement>("[data-node]")].map((n) => [n.dataset.node!, n]));
+  const WIRES: Hop[] = [
+    ["browser", "caddy"],
+    ["caddy", "web"],
+    ["web", "api"],
+    ["api", "db"],
+    ["seed", "db"],
+    ["api", "redis"],
+    ["redis", "worker"],
+    ["worker", "db"],
+  ];
+  const NS = "http://www.w3.org/2000/svg";
+  const HOP_MS = 350;
+  const wide = matchMedia("(min-width: 960px)");
+
+  // Node centres relative to the diagram, measured on layout
+  let centre = new Map<string, [number, number]>();
+  const measure = () => {
+    const box = diagram.getBoundingClientRect();
+    centre = new Map(
+      [...nodes].map(([id, el]) => {
+        const r = el.getBoundingClientRect();
+        return [id, [r.left - box.left + r.width / 2, r.top - box.top + r.height / 2]];
+      }),
+    );
+  };
+
+  // A hop runs centre to centre; one that runs against the wire's direction takes a lane 5px to its side
+  const hopPath = ([a, b]: Hop) => {
+    const [x1, y1] = centre.get(a)!;
+    const [x2, y2] = centre.get(b)!;
+    const back = !WIRES.some(([p, q]) => p === a && q === b);
+    const len = Math.hypot(x2 - x1, y2 - y1) || 1;
+    const off = back ? 5 : 0;
+    const ox = (-(y2 - y1) / len) * off;
+    const oy = ((x2 - x1) / len) * off;
+    return `M${(x1 + ox).toFixed(1)} ${(y1 + oy).toFixed(1)}L${(x2 + ox).toFixed(1)} ${(y2 + oy).toFixed(1)}`;
+  };
+
+  const drawWires = () => {
+    if (!wide.matches) return;
+    measure();
+    svg.replaceChildren(
+      ...WIRES.map((h) => {
+        const p = document.createElementNS(NS, "path");
+        p.setAttribute("class", "wire");
+        p.setAttribute("d", hopPath(h));
+        return p;
+      }),
+    );
+  };
+
+  let current = 0;
+  let timers: number[] = [];
+  let hopEls: SVGPathElement[] = [];
+
+  const reset = () => {
+    timers.forEach(clearTimeout);
+    timers = [];
+    hopEls.forEach((h) => h.remove());
+    hopEls = [];
+    nodes.forEach((n) => n.classList.remove("is-lit"));
+    panels.forEach((p) => p.querySelectorAll(".step").forEach((s) => s.classList.remove("is-now", "is-done")));
+  };
+
+  // Run one trace once: hops draw in order, nodes light as the trace reaches them, steps highlight in sync
+  const run = (t: number, animate = !reducedMotion()) => {
+    reset();
+    if (wide.matches) measure();
+    const steps = data[t];
+    const items = [...panels[t].querySelectorAll<HTMLElement>(".step")];
+    let at = 0;
+    steps.forEach((step, i) => {
+      const startAt = at;
+      const lightStep = () => {
+        items.forEach((el, j) => {
+          el.classList.toggle("is-now", j === i);
+          el.classList.toggle("is-done", j < i);
+        });
+        step.lit.forEach((id) => nodes.get(id)?.classList.add("is-lit"));
+        if (!step.hops.length) nodes.get(step.lit[0])?.animate(
+          [{ transform: "scale(1)" }, { transform: "scale(1.04)" }, { transform: "scale(1)" }],
+          { duration: HOP_MS, easing: "cubic-bezier(0.65, 0, 0.35, 1)" },
+        );
+      };
+      if (animate) timers.push(window.setTimeout(lightStep, startAt));
+      step.hops.forEach((hop, k) => {
+        const hopAt = at;
+        if (wide.matches) {
+          const p = document.createElementNS(NS, "path");
+          p.setAttribute("class", "hop");
+          p.setAttribute("d", hopPath(hop));
+          p.setAttribute("pathLength", "1");
+          svg.append(p);
+          hopEls.push(p);
+          if (animate)
+            p.animate([{ strokeDashoffset: 1 }, { strokeDashoffset: 0 }], {
+              duration: HOP_MS,
+              delay: hopAt,
+              easing: "cubic-bezier(0.65, 0, 0.35, 1)",
+              fill: "both",
+            });
+          else p.style.strokeDashoffset = "0";
+        }
+        const lightNodes = () => hop.forEach((id) => nodes.get(id)?.classList.add("is-lit"));
+        if (animate) timers.push(window.setTimeout(lightNodes, hopAt + (k === 0 ? 0 : HOP_MS * 0.6)));
+        else lightNodes();
+        at += HOP_MS;
+      });
+      if (!step.hops.length) at += HOP_MS * 1.4;
+      else at += 120;
+    });
+    if (!animate) {
+      steps.forEach((s) => s.lit.forEach((id) => nodes.get(id)?.classList.add("is-lit")));
+    } else {
+      timers.push(window.setTimeout(() => items.forEach((el) => el.classList.replace("is-now", "is-done") || el.classList.add("is-done")), at + 400));
+    }
+  };
+
+  const select = (t: number, focus = false) => {
+    current = t;
+    tabs.forEach((b, i) => {
+      b.setAttribute("aria-selected", String(i === t));
+      b.tabIndex = i === t ? 0 : -1;
+    });
+    panels.forEach((p, i) => (p.hidden = i !== t));
+    if (focus) tabs[t].focus();
+    run(t);
+  };
+
+  tabs.forEach((b, i) => b.addEventListener("click", () => select(i)));
+  root.querySelector("[role=tablist]")!.addEventListener("keydown", (e) => {
+    const k = (e as KeyboardEvent).key;
+    const n = tabs.length;
+    const to = k === "ArrowRight" ? (current + 1) % n : k === "ArrowLeft" ? (current + n - 1) % n : k === "Home" ? 0 : k === "End" ? n - 1 : -1;
+    if (to < 0) return;
+    e.preventDefault();
+    select(to, true);
+  });
+
+  // Wires follow the layout; a resize redraws the current trace in its final state
+  let first = true;
+  new ResizeObserver(() => {
+    drawWires();
+    if (!first) run(current, false);
+  }).observe(diagram);
+  wide.addEventListener("change", () => {
+    if (!wide.matches) svg.replaceChildren();
+  });
+
+  // The first trace runs once, when the diagram first comes into view
+  onceInView(diagram, () => {
+    first = false;
+    run(0);
+  }, 0.5);
+</script>

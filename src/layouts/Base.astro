@@ -1,0 +1,71 @@
+---
+// The page shell: fonts, tokens, meta tags, the theme (read before first paint) and the scroll reveals.
+import "@fontsource-variable/mona-sans/standard.css";
+import "@fontsource/ibm-plex-mono/400.css";
+import "@fontsource/ibm-plex-mono/500.css";
+import "@fontsource/noto-sans-devanagari/500.css";
+import "../styles/tokens.css";
+import "../styles/base.css";
+import monaLatin from "@fontsource-variable/mona-sans/files/mona-sans-latin-standard-normal.woff2?url";
+
+interface Props {
+  title?: string;
+  description?: string;
+  noindex?: boolean; // utility pages, such as the OG image card
+}
+
+const {
+  title = "Pramaan · Proof before payment, for Indian land",
+  description = "Pramaan checks an Indian land title before the bayana is paid. Rules rebuild the ownership chain, a calibrated model prices the risk, and an escrow ledger moves the money once.",
+  noindex = false,
+} = Astro.props;
+const canonical = new URL(Astro.url.pathname, Astro.site);
+const ogImage = new URL("/og.png", Astro.site);
+---
+
+<!doctype html>
+<html lang="en" data-theme="dark">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <title>{title}</title>
+    <meta name="description" content={description} />
+    <link rel="canonical" href={canonical} />
+    {noindex && <meta name="robots" content="noindex" />}
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+    <meta name="theme-color" content="#0e0c0a" />
+    <meta name="author" content="Parth Mistry" />
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="Pramaan" />
+    <meta property="og:title" content="Pramaan: proof before payment" />
+    <meta property="og:description" content={description} />
+    <meta property="og:url" content={canonical} />
+    <meta property="og:image" content={ogImage} />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta property="og:image:alt" content="Pramaan: proof before payment. Title-risk intelligence for Indian land." />
+    <meta name="twitter:card" content="summary_large_image" />
+    <link rel="preload" href={monaLatin} as="font" type="font/woff2" crossorigin />
+    <script is:inline>
+      // Before first paint: mark JS as on (for reveal styles) and apply a saved light theme
+      (() => {
+        const d = document.documentElement;
+        d.classList.add("js");
+        // ?motion=reduce shows every final state at once (for reviews and screenshots)
+        if (new URLSearchParams(location.search).get("motion") === "reduce") d.dataset.motion = "reduce";
+        try {
+          const t = localStorage.getItem("theme");
+          if (t === "light" || t === "dark") d.dataset.theme = t;
+        } catch {}
+      })();
+    </script>
+  </head>
+  <body>
+    <a class="skip-link" href="#main">Skip to content</a>
+    <slot />
+    <script>
+      import { initReveal } from "../lib/motion";
+      initReveal();
+    </script>
+  </body>
+</html>

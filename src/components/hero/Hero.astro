@@ -1,0 +1,254 @@
+---
+// The hero: the claim on the left, the land plate on the right. Lines reveal in sequence on load.
+import LandPlate from "./LandPlate.astro";
+import { APP } from "../../lib/links";
+---
+
+<section class="hero" id="top" aria-labelledby="hero-title">
+  <div class="container hero-grid">
+    <div class="hero-copy">
+      <p class="dict rise" style="--i: 0">
+        <span class="deva" lang="hi">प्रमाण</span>
+        <span class="dict-word">pramaan</span>
+        <span class="dict-sep" aria-hidden="true">·</span>
+        <span class="dict-pos">noun</span>
+        <span class="dict-sep" aria-hidden="true">·</span>
+        <span class="dict-def">proof, evidence</span>
+      </p>
+      <h1 class="display" id="hero-title">
+        <span class="mask"><span class="mask-in" style="--i: 1">Proof before payment.</span></span>{" "}
+        <span class="mask sub"><span class="mask-in" style="--i: 2">Title-risk intelligence for Indian land.</span></span>
+      </h1>
+      <p class="lede rise" style="--i: 3">
+        Pramaan reads every record of a land parcel: the 7/12, thirty years of deeds, its EC and CERSAI loan records, and
+        the survey map. Rules rebuild who owned it, a calibrated model gives the chance of a dispute, and an options engine
+        prices the bayana from that risk.
+      </p>
+      <div class="actions rise" style="--i: 4">
+        <a class="btn btn-primary" href={APP} target="_blank" rel="noopener">
+          Open the live app<span class="glyph glyph-out" aria-hidden="true">↗</span>
+          <span class="sr-only">(opens in a new tab)</span>
+        </a>
+        <a class="btn" href="#walkthrough">Follow one parcel<span class="glyph glyph-down" aria-hidden="true">↓</span></a>
+      </div>
+      <p class="caption rise" style="--i: 5">Four demo roles, one click each. Synthetic records, virtual money, no sign-up.</p>
+    </div>
+
+    <div class="hero-plate rise" style="--i: 2">
+      <LandPlate />
+      <p class="caption plate-caption">
+        <span class="phone-only">Four records stacked over Survey 35: map, 7/12, deeds and loans. </span>
+        Survey 35 and 109 neighbouring parcels in Jejuri, coloured by their recorded risk tier.
+        <span class="legend" aria-hidden="true">
+          <span class="key k-low">Low</span>
+          <span class="key k-medium">Medium</span>
+          <span class="key k-high">High</span>
+          <span class="key k-unclear">Unclear</span>
+        </span>
+      </p>
+    </div>
+  </div>
+</section>
+
+<style>
+  .hero {
+    position: relative;
+    display: grid;
+    align-items: center;
+    min-height: min(940px, 100svh);
+    padding-top: calc(var(--nav-h) + clamp(var(--s-8), 5vw, var(--s-16)));
+    padding-bottom: clamp(var(--s-12), 5vw, var(--s-16));
+    isolation: isolate;
+    overflow-x: clip; /* the plate may overhang its column, never the page */
+  }
+
+  /* One still ember behind the hero, top right */
+  .hero::before {
+    content: "";
+    position: absolute;
+    inset: 0 0 auto auto;
+    z-index: -1;
+    width: min(1100px, 110vw);
+    height: min(900px, 120%);
+    background: radial-gradient(closest-side, var(--ember), transparent);
+    transform: translate(28%, -32%);
+    pointer-events: none;
+  }
+
+  .hero-grid {
+    display: grid;
+    gap: clamp(var(--s-10), 6vw, var(--s-16));
+    align-items: center;
+  }
+
+  .hero-copy {
+    display: grid;
+    gap: var(--s-6);
+    max-width: 640px;
+  }
+
+  .dict {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 0.25rem 0.6rem;
+    color: var(--text-3);
+    font-size: var(--text-small);
+  }
+
+  .dict .deva {
+    margin-right: 0.2rem;
+    color: var(--blush);
+    font-size: 1.5rem;
+    line-height: 1;
+  }
+
+  :global([data-theme="light"]) .dict .deva {
+    color: var(--accent-ink);
+  }
+
+  .dict-word {
+    color: var(--text-2);
+    font-weight: 500;
+  }
+
+  .dict-sep {
+    color: var(--text-4);
+  }
+
+  .dict-pos {
+    color: var(--text-4);
+    font-size: var(--text-label);
+    font-style: italic;
+  }
+
+  .display {
+    display: grid;
+    gap: 0.22em;
+    margin-top: var(--s-1);
+  }
+
+  /* Each headline line rises from behind its own clip mask */
+  .mask {
+    display: block;
+    overflow: clip;
+    padding-bottom: 0.08em;
+    margin-bottom: -0.08em;
+  }
+
+  .mask-in {
+    display: block;
+    animation: rise-mask 700ms var(--ease-spring) calc(120ms + var(--i) * 80ms) both;
+  }
+
+  .sub {
+    color: var(--text-3);
+    font-size: 0.4em;
+    line-height: 1.15;
+    letter-spacing: -0.02em;
+  }
+
+  .lede {
+    max-width: 50ch;
+  }
+
+  .rise {
+    animation: rise 640ms var(--ease-out) calc(120ms + var(--i) * 80ms) both;
+  }
+
+  .actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--s-3);
+    margin-top: var(--s-2);
+  }
+
+  .hero-plate {
+    display: grid;
+    gap: var(--s-3);
+    min-width: 0;
+  }
+
+  .plate-caption {
+    max-width: 52ch;
+    margin-inline: auto;
+    text-align: center;
+  }
+
+  .phone-only {
+    display: none;
+  }
+
+  .legend {
+    display: inline-flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 0.2rem 0.8rem;
+    margin-left: 0.4rem;
+    vertical-align: baseline;
+  }
+
+  .key::before {
+    content: "●";
+    margin-right: 0.3em;
+  }
+  .k-low::before {
+    color: var(--risk-low);
+  }
+  .k-medium::before {
+    color: var(--risk-medium);
+  }
+  .k-high::before {
+    color: var(--risk-high);
+  }
+  .k-unclear::before {
+    color: var(--risk-unclear);
+  }
+
+  @media (max-width: 699px) {
+    .phone-only {
+      display: inline;
+    }
+    .plate-caption {
+      text-align: left;
+    }
+    .legend {
+      margin-left: 0;
+      justify-content: start;
+    }
+  }
+
+  @media (min-width: 1100px) {
+    .hero-grid {
+      grid-template-columns: repeat(12, minmax(0, 1fr));
+      gap: var(--s-6);
+    }
+    .hero-copy {
+      grid-column: 1 / 7;
+      grid-row: 1;
+      position: relative;
+      z-index: 1;
+    }
+    .hero-plate {
+      grid-column: 6 / 13;
+      grid-row: 1;
+      margin-right: calc(-1 * min(var(--gutter), 40px));
+    }
+    .sub {
+      font-size: 0.56em;
+    }
+  }
+
+  @keyframes rise-mask {
+    from {
+      transform: translateY(105%);
+    }
+  }
+
+  @keyframes rise {
+    from {
+      opacity: 0;
+      transform: translateY(14px);
+    }
+  }
+</style>

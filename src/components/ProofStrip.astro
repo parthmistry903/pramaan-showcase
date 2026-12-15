@@ -1,0 +1,112 @@
+---
+// Four measured numbers right under the fold. Two count up once when first seen; the others fade in.
+import { RULES, MODEL, BACKEND, TESTS, WORLD } from "../data/facts";
+import { int } from "../lib/format";
+
+const cells = [
+  {
+    value: `${int(RULES.defectsPlanted)} / ${int(RULES.defectsPlanted)}`,
+    count: [RULES.defectsPlanted, RULES.defectsPlanted],
+    sep: " / ",
+    label: "planted title defects caught, with zero false flags",
+  },
+  { value: MODEL.ece.toFixed(3), label: `calibration error on ${MODEL.goldParcels} parcels the model never saw` },
+  { value: `${BACKEND.ledger.payments} payment`, label: `when ${BACKEND.ledger.clients} clients pay the same bayana at once` },
+  {
+    value: `${TESTS.backend} + ${TESTS.browser}`,
+    count: [TESTS.backend, TESTS.browser],
+    sep: " + ",
+    label: "backend and browser tests, run in CI on every push",
+  },
+];
+---
+
+<section class="proof" id="proof" aria-label="Measured results">
+  <div class="container">
+    <ul class="proof-grid hairline-grid" role="list">
+      {
+        cells.map((c, i) => (
+          <li class="proof-cell">
+            <div class="proof-in" data-reveal style={`--i: ${i}`}>
+              <p class="proof-value num" data-count={c.count?.join(",")} data-sep={c.sep}>
+                {c.value}
+              </p>
+              <p class="small muted">{c.label}</p>
+            </div>
+          </li>
+        ))
+      }
+    </ul>
+    <p class="caption proof-caption" data-reveal style="--i: 4">
+      Measured on the default world: seed {WORLD.seed}, {int(WORLD.parcels)} synthetic parcels, model {WORLD.model}.{" "}
+      <a class="link" href="#results">See the results →</a>
+    </p>
+  </div>
+</section>
+
+<style>
+  .proof {
+    padding-block: var(--s-4) clamp(var(--s-12), 6vw, var(--s-20));
+  }
+
+  .proof-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    margin: 0;
+  }
+
+  .proof-cell {
+    display: grid;
+    padding: clamp(var(--s-5), 2.4vw, var(--s-8));
+  }
+
+  .proof-value {
+    color: var(--text);
+    font-size: clamp(1.75rem, 2.6vw, 2.5rem);
+    font-stretch: var(--stretch-display);
+    font-weight: 500;
+    line-height: 1;
+    letter-spacing: -0.035em;
+    white-space: nowrap;
+  }
+
+  /* Cells reveal their content, never their hairline background */
+  .proof-in {
+    display: grid;
+    align-content: start;
+    gap: var(--s-3);
+  }
+
+  .proof-cell .small {
+    max-width: 28ch;
+  }
+
+  .proof-caption {
+    margin-top: var(--s-4);
+  }
+
+  /* The narrowest phones: one column, so "4,852 / 4,852" never clips */
+  @media (max-width: 399px) {
+    .proof-grid {
+      grid-template-columns: 1fr;
+    }
+  }
+
+  @media (min-width: 900px) {
+    .proof-grid {
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+    }
+  }
+</style>
+
+<script>
+  import { countUp, onceInView, reducedMotion } from "../lib/motion";
+  import { int } from "../lib/format";
+
+  // Count both sides of "4,852 / 4,852" and "499 + 87" together, once (from zero, so no flash of the final value)
+  for (const el of document.querySelectorAll<HTMLElement>("#proof [data-count]")) {
+    const [a, b] = el.dataset.count!.split(",").map(Number);
+    const sep = el.dataset.sep ?? "";
+    if (!reducedMotion()) el.textContent = `0${sep}0`;
+    onceInView(el, () => countUp(el, 1, (t) => `${int(a * t)}${sep}${int(b * t)}`, 1100), 0.6);
+  }
+</script>

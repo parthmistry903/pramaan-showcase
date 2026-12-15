@@ -1,0 +1,747 @@
+---
+// Step 2 · Chain: the ownership timeline 1986–2027 (wide) or an event list (narrow), the loans, and the 12 checks.
+import s35 from "../../data/survey35.json";
+import { inrShort, date } from "../../lib/format";
+
+const T0 = 1986;
+const T1 = 2027;
+const yr = (iso: string) => {
+  const d = new Date(`${iso}T00:00:00Z`);
+  const y = d.getUTCFullYear();
+  return y + (d.getTime() - Date.UTC(y, 0, 1)) / (365.25 * 864e5);
+};
+const NOW = yr("2026-12-01"); // records as of
+const pos = (y: number) => ((y - T0) / (T1 - T0)) * 100;
+const lakh = (n: number) => inrShort(n, 2);
+
+const deeds = s35.deeds;
+const owners = ["Vijay Kale's 4 heirs", "Vinayak Deshmukh", "Deshmukh family (4)", "Santosh and Meena Apte"];
+const kinds: Record<string, string> = { INHERITANCE: "Inheritance", SALE: "Sale", PARTITION: "Partition" };
+const events = deeds.map((d, i) => {
+  const start = yr(d.date);
+  const end = i < deeds.length - 1 ? yr(deeds[i + 1].date) : NOW;
+  return {
+    no: d.no,
+    when: date(d.date),
+    year: d.date.slice(0, 4),
+    kind: kinds[d.kind] + (d.consideration_inr ? ` · ${lakh(d.consideration_inr)}` : ""),
+    owner: owners[i],
+    left: pos(start),
+    width: pos(end) - pos(start),
+    last: i === deeds.length - 1,
+  };
+});
+
+const lag = s35.flags.find((f) => f.code === "MUTATION_LAG")!;
+const lagStart = yr(deeds[1].date);
+const lagMonths = Math.round(lag.value); // 14.6 → 15
+const bracket = { left: pos(lagStart), width: pos(lagStart + lagMonths / 12) - pos(lagStart) };
+
+const ec = s35.charges.filter((c) => c.source === "EC");
+const loans = ec.map((c) => {
+  const start = yr(c.from);
+  const end = c.released ? yr(c.released) : NOW;
+  return {
+    lender: c.lender,
+    amount: lakh(c.amount_inr),
+    active: !c.released,
+    span: `${c.from.slice(0, 4)}–${c.released ? c.released.slice(0, 4) : "now"}`,
+    left: pos(start),
+    width: Math.max(pos(end) - pos(start), 1.2),
+  };
+});
+const ticks = Array.from({ length: 8 }, (_, i) => 1990 + i * 5);
+
+const rules = s35.rules;
+const passed = rules.filter((r) => r.result === "PASS").length;
+const findings = [
+  {
+    code: "MUTATION_LAG",
+    tier: "medium",
+    label: rules.find((r) => r.code === "MUTATION_LAG")!.label,
+    text: lag.detail,
+    evidence: lag.evidence,
+  },
+  {
+    code: "ACTIVE_CHARGE",
+    tier: "low",
+    label: rules.find((r) => r.code === "ACTIVE_CHARGE")!.label,
+    text: s35.risk.reasons.find((r) => r.feature === "ACTIVE_CHARGE")!.text,
+    evidence: s35.flags.filter((f) => f.code === "ACTIVE_CHARGE").flatMap((f) => f.evidence),
+  },
+];
+const tierName = { LOW: "Low", MEDIUM: "Medium", HIGH: "High" } as Record<string, string>;
+const engines = [
+  { name: "Chain rules", list: rules.filter((r) => r.engine === "chain") },
+  { name: "Record checks", list: rules.filter((r) => r.engine === "gaps") },
+];
+---
+
+<div class="chain" data-vis="chain">
+  <!-- Wide: a true timeline -->
+  <div class="tl" role="group" aria-label={`Ownership timeline from 1988 to today. ${events.map((e) => `${e.year}: ${e.kind}, to ${e.owner}.`).join(" ")} The 1995 sale reached the 7/12 ${lagMonths} months late. Loans: ${loans.map((l) => `${l.lender}, ${l.amount}, ${l.span}, ${l.active ? "active" : "released"}`).join("; ")}.`}>
+    <p class="lane-label">Ownership</p>
+    <div class="names">
+      {
+        events.map((e, i) => (
+          <span class:list={["owner", { alt: i % 2 === 1, end: e.last }]} style={e.last ? `right: 0` : `left: ${e.left}%`}>
+            {e.owner}
+          </span>
+        ))
+      }
+    </div>
+    <div class="bars">
+      {events.map((e, i) => <span class:list={["bar", { now: e.last }]} style={`left: ${e.left}%; width: ${e.width}%; --i: ${i}`} />)}
+    </div>
+    <div class="deeds">
+      {
+        events.map((e) => (
+          <span class="mark" tabindex="0" style={`left: ${e.left}%`} aria-label={`${e.year} deed ${e.no}`}>
+            <span class:list={["tip", "mono", { end: e.last }]}>{e.no}</span>
+          </span>
+        ))
+      }
+      {
+        events.map((e) => (
+          <span class:list={["deed-text", { end: e.last }]} style={e.last ? "right: 0" : `left: ${e.left}%`}>
+            <span class="num text">{e.year}</span>
+            <span>{e.kind}</span>
+          </span>
+        ))
+      }
+    </div>
+    <div class="axis">
+      <span class="axis-line" />
+      {
+        ticks.map((t) => (
+          <span class:list={["tick", { major: t % 10 === 0 }]} style={`left: ${pos(t)}%`}>
+            {t % 10 === 0 && <span class="num">{t}</span>}
+          </span>
+        ))
+      }
+      <span class="lag" style={`left: ${bracket.left}%; width: ${bracket.width}%`} />
+      <span class="lag-label" style={`left: ${bracket.left}%`}>
+        <span class="lag-dot" />
+        Mutation {lagMonths} months late
+      </span>
+    </div>
+    <p class="lane-label loans-label">Loans</p>
+    <div class="loans">
+      {
+        loans.map((l) => (
+          <span class:list={["loan", { active: l.active }]} style={`left: ${l.left}%; width: ${l.width}%`}>
+            <span class="loan-bar" />
+            <span class="loan-text">
+              <span class="loan-lender">{l.lender}</span>
+              <span class="num">
+                {l.amount} · {l.active ? "active" : "released"}
+              </span>
+              {l.active && <span class="tier tier-low">Low</span>}
+            </span>
+          </span>
+        ))
+      }
+    </div>
+  </div>
+
+  <!-- Narrow: the same story as a list -->
+  <ol class="list" role="list">
+    {
+      events.map((e, i) => (
+        <li class="ev">
+          <span class="ev-year num">{e.year}</span>
+          <span class="ev-body">
+            <span class="text">{e.kind}</span>
+            <span class="muted">to {e.owner}</span>
+            {i === 1 && (
+              <span class="ev-flag">
+                <span class="lag-dot" />
+                Mutation {lagMonths} months late
+              </span>
+            )}
+          </span>
+        </li>
+      ))
+    }
+    {
+      loans.map((l) => (
+        <li class:list={["ev", "ev-loan", { muted: !l.active }]}>
+          <span class="ev-year num">{l.span}</span>
+          <span class="ev-body">
+            <span class="text">{l.lender}</span>
+            <span class="muted num">
+              Loan · {l.amount} · {l.active ? "active" : "released"}
+            </span>
+          </span>
+        </li>
+      ))
+    }
+  </ol>
+
+  <div class="checks">
+    <p class="checks-title">
+      <span class="text">{rules.length} checks:</span> {passed} passed, {rules.length - passed} findings
+    </p>
+    <div class="squares" aria-hidden="true">
+      {
+        rules.map((r) => (
+          <span class:list={["sq", r.result === "PASS" ? "pass" : `f-${r.result.toLowerCase()}`]} title={r.label}>
+            {r.result === "PASS" && (
+              <svg viewBox="0 0 12 12" width="10" height="10">
+                <path d="M2.5 6.3 5 8.6 9.5 3.6" />
+              </svg>
+            )}
+          </span>
+        ))
+      }
+    </div>
+  </div>
+
+  <ul class="findings" role="list">
+    {
+      findings.map((f) => (
+        <li class="finding">
+          <span class={`tier tier-${f.tier}`}>{f.tier === "low" ? "Low" : "Medium"}</span>
+          <div class="finding-body">
+            <p class="finding-text">{f.text}</p>
+            <p class="finding-ev">
+              <span class="caption">Evidence</span>
+              {f.evidence.map((e) => (
+                <span class="id-chip">{e}</span>
+              ))}
+            </p>
+          </div>
+        </li>
+      ))
+    }
+  </ul>
+
+  <details class="all">
+    <summary>See all {rules.length} checks</summary>
+    <div class="all-grid">
+      {
+        engines.map((g) => (
+          <div>
+            <p class="caption all-head">
+              {g.name} ({g.list.length})
+            </p>
+            <ul role="list">
+              {g.list.map((r) => (
+                <li>
+                  <span>{r.label}</span>
+                  {r.result === "PASS" ? <span class="pass-text">Passed</span> : <span class={`tier tier-${r.result.toLowerCase()}`}>{tierName[r.result]}</span>}
+                </li>
+              ))}
+            </ul>
+          </div>
+        ))
+      }
+    </div>
+  </details>
+</div>
+
+<style>
+  .chain {
+    display: grid;
+    gap: var(--s-5);
+  }
+  .chain > * {
+    min-width: 0;
+  }
+
+  /* ---------- Wide timeline ---------- */
+  .tl {
+    position: relative;
+    padding-right: 2px;
+  }
+  .lane-label {
+    margin-bottom: var(--s-2);
+    color: var(--text-3);
+    font-size: var(--text-label);
+    font-weight: 500;
+  }
+  .loans-label {
+    margin-top: var(--s-5);
+  }
+  .names,
+  .bars,
+  .deeds,
+  .axis,
+  .loans {
+    position: relative;
+  }
+  .names {
+    height: 40px;
+  }
+  .owner {
+    position: absolute;
+    top: 0;
+    color: var(--text);
+    font-size: var(--text-label);
+    font-weight: 500;
+    line-height: 1.3;
+    white-space: nowrap;
+  }
+  .owner.alt {
+    top: 19px;
+  }
+  .owner.end {
+    text-align: right;
+  }
+  .owner:not(.end)::after {
+    content: "";
+    position: absolute;
+    top: calc(100% + 1px);
+    left: 0;
+    width: 1px;
+    height: 4px;
+    background: var(--line-3);
+  }
+  .owner.alt::after {
+    height: 7px;
+  }
+  .owner:not(.alt):not(.end)::after {
+    height: 26px;
+  }
+  .bars {
+    height: 12px;
+    margin-top: 4px;
+  }
+  .bar {
+    position: absolute;
+    top: 0;
+    height: 12px;
+    border-radius: 3px;
+    background: color-mix(in oklab, var(--text) 22%, transparent);
+    box-shadow: inset 2px 0 0 var(--bg);
+    transform-origin: left;
+  }
+  .bar.now {
+    background: color-mix(in oklab, var(--text) 62%, transparent);
+  }
+  .deeds {
+    height: 50px;
+  }
+  .deed-text.end {
+    justify-items: end;
+    text-align: right;
+  }
+  .mark {
+    position: absolute;
+    top: -14px;
+    width: 12px;
+    margin-left: -6px;
+    height: 12px;
+    border: 2px solid var(--bg);
+    border-radius: 50%;
+    background: var(--text);
+    cursor: help;
+  }
+  .tip {
+    position: absolute;
+    bottom: calc(100% + 8px);
+    left: 50%;
+    padding: 4px 8px;
+    border: 1px solid var(--line-2);
+    border-radius: var(--r-xs);
+    background: var(--surface-2);
+    color: var(--text);
+    font-size: 0.75rem;
+    white-space: nowrap;
+    pointer-events: none;
+    opacity: 0;
+    transform: translate(-50%, 4px);
+    transition:
+      opacity var(--dur-1) var(--ease-out),
+      transform var(--dur-1) var(--ease-out);
+    z-index: 2;
+  }
+  .tip.end {
+    left: auto;
+    right: -8px;
+    transform: translate(0, 4px);
+  }
+  .mark:focus-visible .tip,
+  .mark:hover .tip {
+    opacity: 1;
+    transform: translate(-50%, 0);
+  }
+  .mark:focus-visible .tip.end,
+  .mark:hover .tip.end {
+    transform: none;
+  }
+  .mark:focus-visible {
+    outline-offset: 2px;
+    border-radius: 50%;
+  }
+  .deed-text {
+    position: absolute;
+    top: 0;
+    display: grid;
+    padding-top: 6px;
+    color: var(--text-3);
+    font-size: var(--text-label);
+    line-height: 1.35;
+    white-space: nowrap;
+  }
+
+  .axis {
+    height: 46px;
+  }
+  .axis-line {
+    position: absolute;
+    top: 0;
+    right: 0;
+    left: 0;
+    height: 1px;
+    background: var(--chart-axis);
+    transform-origin: left;
+  }
+  .tick {
+    position: absolute;
+    top: 0;
+    width: 1px;
+    height: 4px;
+    background: var(--chart-axis);
+  }
+  .tick.major {
+    height: 7px;
+  }
+  .tick span {
+    position: absolute;
+    top: 9px;
+    left: 0;
+    color: var(--text-4);
+    font-size: 0.75rem;
+    transform: translateX(-50%);
+  }
+  .lag {
+    position: absolute;
+    top: -6px;
+    height: 7px;
+    border: 1.5px solid var(--risk-medium);
+    border-top: 0;
+    border-radius: 0 0 2px 2px;
+    transform-origin: left;
+  }
+  .lag-label {
+    position: absolute;
+    top: 26px;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    color: var(--risk-medium);
+    font-size: var(--text-label);
+    font-weight: 500;
+    white-space: nowrap;
+  }
+  .lag-dot {
+    flex: none;
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background: var(--risk-medium);
+  }
+
+  .loans {
+    height: 46px;
+  }
+  .loan {
+    position: absolute;
+    top: 0;
+  }
+  .loan-bar {
+    display: block;
+    height: 8px;
+    border-radius: 2px;
+    background: color-mix(in oklab, var(--text) 18%, transparent);
+    transform-origin: left;
+  }
+  .loan.active .loan-bar {
+    background: var(--risk-low);
+  }
+  .loan-text {
+    position: absolute;
+    top: 0;
+    left: calc(100% + 8px);
+    display: grid;
+    color: var(--text-4);
+    font-size: var(--text-label);
+    line-height: 1.35;
+    white-space: nowrap;
+  }
+  .loan-lender {
+    color: var(--text-3);
+  }
+  .loan.active .loan-text {
+    right: calc(100% + 10px);
+    left: auto;
+    grid-template-columns: auto auto;
+    column-gap: var(--s-2);
+    justify-items: end;
+    text-align: right;
+    color: var(--text-3);
+  }
+  .loan.active .loan-lender {
+    grid-column: 1 / -1;
+    color: var(--text);
+  }
+  .loan .tier {
+    min-height: 1.25rem;
+    padding: 0 0.45rem;
+    font-size: 0.75rem;
+  }
+
+  /* ---------- Narrow list ---------- */
+  .list {
+    display: none;
+    position: relative;
+    margin: 0;
+  }
+  .ev {
+    position: relative;
+    display: grid;
+    grid-template-columns: 5.6rem minmax(0, 1fr);
+    gap: var(--s-3);
+    padding: 0 0 var(--s-4) 0;
+    font-size: var(--text-small);
+    line-height: 1.4;
+  }
+  .ev-year {
+    color: var(--text);
+    font-weight: 500;
+  }
+  .ev-body {
+    position: relative;
+    display: grid;
+    padding-left: var(--s-5);
+  }
+  .ev-body::before {
+    content: "";
+    position: absolute;
+    top: 0.42em;
+    left: 0;
+    width: 9px;
+    height: 9px;
+    border-radius: 50%;
+    background: var(--text);
+  }
+  .ev-body::after {
+    content: "";
+    position: absolute;
+    top: calc(0.42em + 13px);
+    bottom: calc(-1 * var(--s-4) + 4px);
+    left: 4px;
+    width: 1px;
+    background: var(--line-2);
+  }
+  .ev:last-child .ev-body::after {
+    display: none;
+  }
+  .ev-loan .ev-body::before {
+    border-radius: 2px;
+    background: var(--risk-low);
+  }
+  .ev-loan.muted .ev-body::before {
+    background: var(--text-4);
+  }
+  .ev-flag {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    margin-top: 2px;
+    color: var(--risk-medium);
+    font-size: var(--text-label);
+    font-weight: 500;
+  }
+
+  /* ---------- Checks ---------- */
+  .checks {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--s-3) var(--s-5);
+    padding-top: var(--s-4);
+    border-top: 1px solid var(--line);
+  }
+  .checks-title {
+    color: var(--text-3);
+    font-size: var(--text-small);
+  }
+  .squares {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 5px;
+  }
+  .sq {
+    display: grid;
+    place-items: center;
+    width: 18px;
+    height: 18px;
+    border-radius: 4px;
+  }
+  .sq.pass {
+    background: var(--surface-3);
+    color: var(--text-3);
+  }
+  .sq svg path {
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 1.6;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+  }
+  .sq.f-low {
+    background: var(--risk-low);
+  }
+  .sq.f-medium {
+    background: var(--risk-medium);
+  }
+
+  .findings {
+    display: grid;
+    gap: var(--s-3);
+    margin: 0;
+  }
+  .finding {
+    display: grid;
+    grid-template-columns: 5.6rem minmax(0, 1fr);
+    gap: var(--s-3);
+    align-items: start;
+  }
+  .finding .tier {
+    justify-self: start;
+  }
+  .finding-body {
+    display: grid;
+    gap: var(--s-2);
+  }
+  .finding-text {
+    color: var(--text-2);
+    font-size: var(--text-small);
+    line-height: 1.45;
+  }
+  .finding-ev {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
+  }
+  .finding-ev .caption {
+    margin-right: 2px;
+  }
+
+  .all summary {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--s-2);
+    min-height: 44px;
+    color: var(--accent-ink);
+    font-size: var(--text-small);
+    font-weight: 500;
+    cursor: pointer;
+    list-style: none;
+  }
+  .all summary::-webkit-details-marker {
+    display: none;
+  }
+  .all summary::after {
+    content: "";
+    width: 7px;
+    height: 7px;
+    border-right: 1.5px solid currentColor;
+    border-bottom: 1.5px solid currentColor;
+    transform: translateY(-2px) rotate(45deg);
+    transition: transform var(--dur-2) var(--ease-out);
+  }
+  .all[open] summary::after {
+    transform: translateY(2px) rotate(-135deg);
+  }
+  .all-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: var(--s-5);
+    padding-top: var(--s-2);
+  }
+  .all-head {
+    margin-bottom: var(--s-2);
+  }
+  .all ul {
+    margin: 0;
+  }
+  .all li {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: var(--s-3);
+    padding: 7px 0;
+    border-top: 1px solid var(--line);
+    color: var(--text-2);
+    font-size: var(--text-label);
+    line-height: 1.35;
+  }
+  .pass-text {
+    flex: none;
+    color: var(--text-4);
+  }
+  .all .tier {
+    flex: none;
+    min-height: 1.4rem;
+  }
+
+  @container (max-width: 300px) {
+    .ev {
+      grid-template-columns: minmax(0, 1fr);
+      gap: 2px;
+    }
+    .ev-body::after {
+      display: none;
+    }
+    .squares {
+      gap: 4px;
+    }
+    .sq {
+      width: 16px;
+      height: 16px;
+    }
+  }
+  @container (max-width: 539px) {
+    .tl {
+      display: none;
+    }
+    .list {
+      display: block;
+    }
+    .all-grid {
+      grid-template-columns: minmax(0, 1fr);
+    }
+    .finding {
+      grid-template-columns: minmax(0, 1fr);
+      gap: var(--s-2);
+    }
+  }
+</style>
+
+<script>
+  import { enter, stagger, onStep, easeSpring } from "../../lib/walk-anim";
+
+  document.querySelectorAll<HTMLElement>('[data-vis="chain"]').forEach((root) => {
+    onStep(root, () => {
+      const q = (s: string) => root.querySelectorAll<HTMLElement>(s);
+      enter(root.querySelector(".axis-line")!, { transform: "scaleX(0)" }, { duration: 600 });
+      stagger(q(".tick"), { opacity: 0 }, 30, { duration: 300, delay: 150 });
+      stagger(q(".bar"), { transform: "scaleX(0)" }, 120, { duration: 500, delay: 250 });
+      stagger(q(".owner"), { opacity: 0, transform: "translateY(4px)" }, 120, { duration: 400, delay: 350 });
+      stagger(q(".mark"), { opacity: 0, transform: "scale(0.2)" }, 120, { duration: 450, delay: 450, easing: easeSpring() });
+      stagger(q(".deed-text"), { opacity: 0 }, 120, { duration: 400, delay: 500 });
+      enter(root.querySelector(".lag")!, { transform: "scaleX(0)" }, { duration: 400, delay: 1000 });
+      enter(root.querySelector(".lag-label")!, { opacity: 0, transform: "translateX(-6px)" }, { delay: 1150 });
+      stagger(q(".loan-bar"), { transform: "scaleX(0)" }, 150, { duration: 450, delay: 1100 });
+      stagger(q(".loan-text"), { opacity: 0 }, 150, { duration: 400, delay: 1250 });
+      stagger(q(".ev"), { opacity: 0, transform: "translateY(8px)" }, 90, { delay: 150 });
+      stagger(q(".sq"), { opacity: 0, transform: "scale(0.4)" }, 40, { duration: 320, delay: 1300, easing: easeSpring() });
+      stagger(q(".finding"), { opacity: 0, transform: "translateY(8px)" }, 120, { delay: 1650 });
+    });
+  });
+</script>

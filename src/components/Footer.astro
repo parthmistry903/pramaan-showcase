@@ -1,0 +1,83 @@
+---
+// The page foot: credit, links and the plain-language disclaimer the app shows on every screen.
+import { APP, GITHUB_PROFILE, LINKEDIN, PORTFOLIO, REPO } from "../lib/links";
+import { WORLD } from "../data/facts";
+---
+
+<footer class="foot">
+  <div class="container foot-inner">
+    <div class="foot-brand">
+      <img src="/favicon.svg" width="28" height="28" alt="" />
+      <p><span class="text">Pramaan</span>, a project by <a class="link" href={PORTFOLIO}>Parth Mistry</a>.</p>
+    </div>
+    <nav class="foot-links" aria-label="Elsewhere">
+      <a href={APP}>Live app</a>
+      <a href={REPO}>Source code</a>
+      <a href={GITHUB_PROFILE}>GitHub</a>
+      <a href={LINKEDIN}>LinkedIn</a>
+      <a href={PORTFOLIO}>Portfolio</a>
+    </nav>
+    <p class="caption foot-note">
+      <strong class="text">Synthetic data, virtual money, not legal advice.</strong> Pramaan is an academic
+      decision-support prototype, not a Title Search Report or a legal opinion. Every record is synthetic and every
+      rupee virtual; a real land deal needs an enrolled advocate. Numbers on this page were recorded from seed {WORLD.seed},
+      model {WORLD.model}, with records as of 1 Dec 2026.
+    </p>
+  </div>
+</footer>
+
+<style>
+  .foot {
+    border-top: 1px solid var(--line);
+    padding-block: var(--s-12) var(--s-16);
+  }
+
+  .foot-inner {
+    display: grid;
+    gap: var(--s-6);
+  }
+
+  .foot-brand {
+    display: flex;
+    align-items: center;
+    gap: var(--s-3);
+    color: var(--text-2);
+    font-size: var(--text-small);
+  }
+
+  .foot-brand img {
+    border-radius: 8px;
+  }
+
+  .foot-links {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--s-2) var(--s-6);
+    font-size: var(--text-small);
+  }
+
+  .foot-links a {
+    color: var(--text-3);
+    text-decoration: none;
+  }
+
+  @media (hover: hover) {
+    .foot-links a:hover {
+      color: var(--text);
+    }
+  }
+
+  .foot-note {
+    max-width: 80ch;
+  }
+
+  @media (min-width: 900px) {
+    .foot-inner {
+      grid-template-columns: 1fr auto;
+      align-items: center;
+    }
+    .foot-note {
+      grid-column: 1 / -1;
+    }
+  }
+</style>

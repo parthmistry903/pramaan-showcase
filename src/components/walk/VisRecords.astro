@@ -1,0 +1,290 @@
+---
+// Step 1 · Records: Survey 35's surveyed polygon (metres east/south of its centre) beside its facts.
+import s35 from "../../data/survey35.json";
+import { inr, int, hash } from "../../lib/format";
+
+const p = s35.parcel;
+const poly = p.polygon as [number, number][];
+const d = `M${poly.map(([x, y]) => `${x},${y}`).join("L")}Z`;
+const edges = poly.map((a, i) => {
+  const b = poly[(i + 1) % poly.length];
+  const len = Math.hypot(b[0] - a[0], b[1] - a[1]);
+  const mx = (a[0] + b[0]) / 2;
+  const my = (a[1] + b[1]) / 2;
+  const k = 1 + 11 / Math.hypot(mx, my); // push the label 11 m outward from the centre
+  return { x: mx * k, y: my * k, t: `${len.toFixed(1)} m` };
+});
+const gap = (Math.abs(p.area_map_sqm - p.area_ror_sqm) / p.area_ror_sqm) * 100;
+const checks = Math.round(p.completeness * 6);
+const activeLoans = s35.charges.filter((c) => c.source === "EC" && !c.released).length;
+const bundle = [
+  { k: "Survey map", v: `${int(p.area_map_sqm)} m² polygon` },
+  { k: "7/12 record", v: "Santosh and Meena Apte" },
+  { k: `${s35.deeds.length} sale deeds`, v: `since ${s35.deeds[0].date.slice(0, 4)}` },
+  { k: "EC and CERSAI", v: `${activeLoans} active loan` },
+];
+---
+
+<div class="rec-wrap" data-vis="records">
+<div class="rec">
+  <figure class="plat well">
+    <svg
+      viewBox="-70 -74 140 148"
+      role="img"
+      aria-label={`Survey 35's boundary: a four-sided plot of ${int(p.area_map_sqm)} square metres on the survey map, with sides of ${edges.map((e) => e.t).join(", ")}.`}
+    >
+      <g class="grid" aria-hidden="true">
+        {[-60, -40, -20, 0, 20, 40, 60].map((v) => <line x1={v} x2={v} y1="-66" y2="66" />)}
+        {[-60, -40, -20, 0, 20, 40, 60].map((v) => <line y1={v} y2={v} x1="-66" x2="66" />)}
+      </g>
+      <path class="fill" d={d}></path>
+      <path class="outline" d={d} pathLength="1"></path>
+      {poly.map(([x, y]) => <circle class="vertex" cx={x} cy={y} r="1.6" />)}
+      <g class="edge-labels">{edges.map((e) => <text x={e.x} y={e.y + 1.4}>{e.t}</text>)}</g>
+      <text class="name" x="0" y="-1">Survey 35</text>
+      <text class="area" x="0" y="8">{int(p.area_map_sqm)} m²</text>
+      <g class="north" transform="translate(56 -58)">
+        <path d="M0 -8 L3.4 4 L0 1.6 L-3.4 4 Z"></path>
+        <text y="13">N</text>
+      </g>
+      <g class="scale" transform="translate(-62 64)">
+        <path d="M0 -2 V0 H20 V-2"></path>
+        <text x="10" y="-4">20 m</text>
+      </g>
+    </svg>
+  </figure>
+
+  <dl class="facts">
+    <div class="fact">
+      <dt>ULPIN</dt>
+      <dd class="mono text">{p.ulpin}</dd>
+    </div>
+    <div class="fact">
+      <dt>Area on the 7/12</dt>
+      <dd class="num text">{int(p.area_ror_sqm)} m²</dd>
+    </div>
+    <div class="fact">
+      <dt>Area on the map</dt>
+      <dd>
+        <span class="num text">{int(p.area_map_sqm)} m²</span>
+        <span class="sub">{gap.toFixed(1)}% apart, inside the 10% limit</span>
+      </dd>
+    </div>
+    <div class="fact">
+      <dt>Value</dt>
+      <dd class="num text">{inr(p.value_inr)}</dd>
+    </div>
+    <div class="fact">
+      <dt>Holders</dt>
+      <dd class="text">{p.holders.join(", ")}</dd>
+    </div>
+    <div class="fact">
+      <dt>Evidence</dt>
+      <dd>
+        <span class="num text">{checks} of 6 checks</span>
+        <span class="dots" aria-hidden="true">{Array.from({ length: 6 }, (_, i) => <span class:list={["dot", { on: i < checks }]} />)}</span>
+      </dd>
+    </div>
+    <div class="fact">
+      <dt>Bundle SHA-256</dt>
+      <dd class="mono text" title={p.bundle_hash}>{hash(p.bundle_hash)}</dd>
+    </div>
+  </dl>
+</div>
+  <div class="bundle">
+    <p class="caption bundle-title">In the bundle</p>
+    <ul class="bundle-list" role="list">
+      {
+        bundle.map((b) => (
+          <li>
+            <span class="text">{b.k}</span>
+            <span class="muted">{b.v}</span>
+          </li>
+        ))
+      }
+    </ul>
+  </div>
+</div>
+
+<style>
+  .rec-wrap {
+    display: grid;
+    gap: var(--s-6);
+  }
+  .rec-wrap > * {
+    min-width: 0;
+  }
+  .bundle {
+    display: grid;
+    gap: var(--s-3);
+  }
+  .bundle-list {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 1px;
+    margin: 0;
+    overflow: hidden;
+    border: 1px solid var(--line-2);
+    border-radius: var(--r-md);
+    background: var(--line-2);
+  }
+  .bundle-list li {
+    display: grid;
+    gap: 2px;
+    padding: var(--s-3) var(--s-4);
+    background: var(--bg-deep);
+    font-size: var(--text-label);
+    line-height: 1.4;
+  }
+  .bundle-list .text {
+    font-weight: 600;
+  }
+  .rec {
+    display: grid;
+    grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.1fr);
+    gap: var(--s-6);
+    align-items: center;
+  }
+  .plat {
+    padding: var(--s-3);
+  }
+  .plat svg {
+    width: 100%;
+    max-width: 320px;
+    margin-inline: auto;
+    overflow: visible;
+  }
+  .grid line {
+    stroke: var(--chart-grid);
+    stroke-width: 1;
+    vector-effect: non-scaling-stroke;
+  }
+  .fill {
+    fill: color-mix(in oklab, var(--risk-medium) 11%, transparent);
+  }
+  .outline {
+    fill: none;
+    stroke: var(--text);
+    stroke-width: 1.5;
+    stroke-linejoin: round;
+    stroke-dasharray: 1;
+    vector-effect: non-scaling-stroke;
+  }
+  .vertex {
+    fill: var(--text);
+    transform-box: fill-box;
+    transform-origin: center;
+  }
+  text {
+    fill: var(--text-3);
+    font-size: 5.2px;
+    font-weight: 500;
+    text-anchor: middle;
+    font-variant-numeric: tabular-nums;
+  }
+  .name {
+    fill: var(--text);
+    font-size: 7px;
+    font-weight: 600;
+  }
+  .area {
+    fill: var(--text-2);
+    font-size: 5.6px;
+  }
+  .north path {
+    fill: var(--text-3);
+  }
+  .scale path {
+    fill: none;
+    stroke: var(--text-3);
+    stroke-width: 1.25;
+    vector-effect: non-scaling-stroke;
+  }
+
+  .facts {
+    display: grid;
+    gap: 0;
+  }
+  .fact {
+    display: grid;
+    grid-template-columns: 8.5rem minmax(0, 1fr);
+    gap: var(--s-4);
+    padding: 0.6rem 0;
+    border-bottom: 1px solid var(--line);
+    font-size: var(--text-small);
+    line-height: 1.4;
+  }
+  .fact:first-child {
+    padding-top: 0;
+  }
+  .fact:last-child {
+    border-bottom: 0;
+  }
+  dt {
+    color: var(--text-3);
+    font-size: var(--text-label);
+    font-weight: 500;
+    padding-top: 0.1rem;
+  }
+  dd {
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+  .sub {
+    display: block;
+    color: var(--text-3);
+    font-size: var(--text-label);
+  }
+  .dots {
+    display: inline-flex;
+    gap: 5px;
+    margin-left: var(--s-3);
+    vertical-align: 1px;
+  }
+  .dot {
+    width: 8px;
+    height: 8px;
+    border: 1.5px solid var(--line-3);
+    border-radius: 50%;
+  }
+  .dot.on {
+    border-color: var(--risk-low);
+    background: var(--risk-low);
+  }
+
+  @container (max-width: 560px) {
+    .bundle-list {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+    .rec {
+      grid-template-columns: minmax(0, 1fr);
+    }
+    .plat svg {
+      max-width: 260px;
+    }
+  }
+  @container (max-width: 360px) {
+    .fact {
+      grid-template-columns: minmax(0, 1fr);
+      gap: 2px;
+    }
+  }
+</style>
+
+<script>
+  import { enter, stagger, onStep, EASE_IN_OUT } from "../../lib/walk-anim";
+
+  document.querySelectorAll<HTMLElement>('[data-vis="records"]').forEach((root) => {
+    onStep(root, () => {
+      enter(root.querySelector(".outline")!, { strokeDashoffset: 1 }, { duration: 900, easing: EASE_IN_OUT });
+      enter(root.querySelector(".fill")!, { opacity: 0 }, { duration: 500, delay: 700 });
+      stagger(root.querySelectorAll(".vertex"), { opacity: 0, transform: "scale(0)" }, 120, { duration: 300, delay: 100 });
+      stagger(root.querySelectorAll(".edge-labels text, .name, .area, .north, .scale"), { opacity: 0 }, 50, {
+        duration: 400,
+        delay: 650,
+      });
+      stagger(root.querySelectorAll(".fact"), { opacity: 0, transform: "translateY(8px)" }, 50, { delay: 150 });
+      stagger(root.querySelectorAll(".bundle-list li"), { opacity: 0, transform: "translateY(8px)" }, 70, { delay: 600 });
+    });
+  });
+</script>

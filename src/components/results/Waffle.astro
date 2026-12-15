@@ -1,0 +1,456 @@
+---
+// Card A · The rules waffle: all 10,000 parcels on one canvas (100 per row, one village = 5 rows). It draws dim, a
+// scan line lights the parcels the rules flagged, and a switch recolours every square by its risk tier.
+import world from "../../data/world.json";
+import { RULES } from "../../data/facts";
+import { int } from "../../lib/format";
+
+const cells = world.cells;
+const tiers = [
+  { k: "L", name: "Low", cls: "low", n: world.tiers.LOW },
+  { k: "M", name: "Medium", cls: "medium", n: world.tiers.MEDIUM },
+  { k: "H", name: "High", cls: "high", n: world.tiers.HIGH },
+  { k: "U", name: "Unclear", cls: "unclear", n: world.tiers.UNCLEAR },
+];
+let start = 0;
+const villages = world.villages.map((v) => {
+  const slice = cells.slice(start, start + v.count);
+  start += v.count;
+  const up = slice.toUpperCase();
+  return {
+    name: v.name,
+    count: v.count,
+    flagged: [...slice].filter((c) => c !== c.toLowerCase()).length,
+    t: Object.fromEntries(tiers.map((t) => [t.k, [...up].filter((c) => c === t.k).length])),
+  };
+});
+---
+
+<article class="card waffle" data-waffle data-reveal>
+  <div class="text">
+    <h3 class="h3">4,852 planted defects. 4,852 caught.</h3>
+    <p class="body">
+      The generator plants title defects at published rates and logs each one. The rules flag every planted defect, in
+      3,870 parcels, and raise nothing on the other 6,130.
+    </p>
+
+    <p class="counter">
+      <span class="stat num" data-caught>{int(RULES.defectsPlanted)}</span>
+      <span class="small muted">defects caught</span>
+    </p>
+
+    <dl class="stats">
+      <div><dt class="num">{int(RULES.parcelsWithDefects)}</dt><dd>parcels with planted defects</dd></div>
+      <div><dt class="num">{int(RULES.cleanParcels)}</dt><dd>clean</dd></div>
+      <div><dt class="num">{RULES.falseFlags}</dt><dd>false flags</dd></div>
+    </dl>
+
+    <div class="controls">
+      <button class="switch" type="button" role="switch" aria-checked="false" data-switch>
+        <span class="track" aria-hidden="true"><span class="thumb"></span></span>
+        Colour by risk tier
+      </button>
+      <ul class="legend legend-flag" role="list">
+        <li><span class="key k-flag"></span>Flagged by the rules</li>
+        <li><span class="key k-clean"></span>Clean</li>
+      </ul>
+      <ul class="legend legend-tier" role="list" hidden>
+        {
+          tiers.map((t) => (
+            <li>
+              <span class={`key k-${t.cls}`} />
+              {t.name} <span class="num muted">{int(t.n)}</span>
+            </li>
+          ))
+        }
+      </ul>
+    </div>
+  </div>
+
+  <figure class="fig">
+    <div class="stage">
+      <canvas
+        role="img"
+        aria-label="10,000 parcels in 20 villages of 500. 3,870 parcels carry planted defects and all of them are flagged; the other 6,130 raise no flag. A table with each village's counts follows."
+        data-canvas></canvas>
+      <p class="tip" aria-hidden="true" data-tip></p>
+    </div>
+    <figcaption class="caption">One square per parcel, 20 villages of 500.</figcaption>
+  </figure>
+
+  <div class="sr-only"><table>
+    <caption>Parcels flagged by the rules and risk tiers, by village</caption>
+    <thead>
+      <tr><th scope="col">Village</th><th scope="col">Flagged</th>{tiers.map((t) => <th scope="col">{t.name}</th>)}</tr>
+    </thead>
+    <tbody>
+      {
+        villages.map((v) => (
+          <tr>
+            <th scope="row">{v.name}</th>
+            <td>{v.flagged} of {v.count}</td>
+            {tiers.map((t) => (
+              <td>{v.t[t.k]}</td>
+            ))}
+          </tr>
+        ))
+      }
+    </tbody>
+  </table></div>
+  <script type="application/json" data-world set:html={JSON.stringify({ cells, villages })} />
+</article>
+
+<style>
+  .waffle {
+    display: grid;
+    grid-template-columns: minmax(0, 5fr) minmax(0, 7fr);
+    gap: clamp(var(--s-8), 5vw, var(--s-16));
+    padding: clamp(var(--s-6), 3.5vw, var(--s-10));
+  }
+  .text {
+    display: grid;
+    align-content: start;
+    gap: var(--s-5);
+  }
+  .body {
+    max-width: 44ch;
+    text-wrap: pretty;
+  }
+  .counter {
+    display: grid;
+    gap: var(--s-1);
+    margin-top: var(--s-4);
+  }
+  .counter .stat {
+    min-width: 5ch;
+  }
+  .stats {
+    display: grid;
+    grid-template-columns: repeat(3, auto);
+    justify-content: start;
+    gap: var(--s-6);
+    padding-top: var(--s-5);
+    border-top: 1px solid var(--line);
+  }
+  .stats dt {
+    color: var(--text);
+    font-size: 1.375rem;
+    font-weight: 500;
+    letter-spacing: -0.02em;
+  }
+  .stats dd {
+    margin: 0;
+    max-width: 14ch;
+    color: var(--text-3);
+    font-size: var(--text-label);
+    line-height: 1.4;
+  }
+
+  .controls {
+    display: grid;
+    gap: var(--s-4);
+    margin-top: var(--s-2);
+  }
+  .switch {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--s-3);
+    justify-self: start;
+    min-height: 44px;
+    padding: 0 var(--s-1) 0 0;
+    border: 0;
+    background: none;
+    color: var(--text);
+    font-size: var(--text-small);
+    font-weight: 500;
+  }
+  .switch .track {
+    position: relative;
+    width: 40px;
+    height: 24px;
+    border: 1px solid var(--line-3);
+    border-radius: var(--r-pill);
+    background: var(--surface-3);
+    transition:
+      background-color var(--dur-2) var(--ease-out),
+      border-color var(--dur-2) var(--ease-out);
+  }
+  .thumb {
+    position: absolute;
+    top: 3px;
+    left: 3px;
+    width: 16px;
+    height: 16px;
+    border-radius: 50%;
+    background: var(--text-2);
+    transition: transform var(--dur-2) var(--ease-spring);
+  }
+  .switch[aria-checked="true"] .track {
+    border-color: var(--accent-ink);
+    background: var(--accent-ink);
+  }
+  .switch[aria-checked="true"] .thumb {
+    background: var(--on-accent);
+    transform: translateX(16px);
+  }
+  .legend {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--s-2) var(--s-5);
+    margin: 0;
+    color: var(--text-2);
+    font-size: var(--text-label);
+  }
+  .legend[hidden] {
+    display: none;
+  }
+  .legend li {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--s-2);
+  }
+  .key {
+    width: 10px;
+    height: 10px;
+    border-radius: 2px;
+  }
+  .k-flag {
+    background: var(--text);
+  }
+  .k-clean {
+    background: var(--surface-3);
+    box-shadow: inset 0 0 0 1px var(--line-2);
+  }
+  .k-low {
+    background: var(--risk-low);
+  }
+  .k-medium {
+    background: var(--risk-medium);
+  }
+  .k-high {
+    background: var(--risk-high);
+  }
+  .k-unclear {
+    background: var(--risk-unclear);
+  }
+
+  .fig {
+    display: grid;
+    gap: var(--s-3);
+    align-content: start;
+  }
+  .stage {
+    position: relative;
+  }
+  canvas {
+    width: 100%;
+    aspect-ratio: 100 / 107.6;
+    touch-action: pan-y;
+  }
+  .tip {
+    position: absolute;
+    left: 0;
+    padding: 6px 10px;
+    border: 1px solid var(--line-2);
+    border-radius: var(--r-sm);
+    background: var(--surface-2);
+    box-shadow: var(--shadow-1);
+    color: var(--text);
+    font-size: var(--text-label);
+    line-height: 1.35;
+    white-space: nowrap;
+    pointer-events: none;
+    opacity: 0;
+    transition: opacity var(--dur-1) var(--ease-out);
+  }
+  .tip.on {
+    opacity: 1;
+  }
+  .tip :global(.muted) {
+    color: var(--text-3);
+  }
+
+  @media (max-width: 1023px) {
+    .waffle {
+      grid-template-columns: minmax(0, 1fr);
+    }
+  }
+  @media (max-width: 420px) {
+    .stats {
+      gap: var(--s-4);
+    }
+  }
+</style>
+
+<script>
+  import { reducedMotion, onceInView } from "../../lib/motion";
+  import { fitCanvas } from "../../lib/walk-anim";
+  import { int } from "../../lib/format";
+
+  type Village = { name: string; count: number; flagged: number; t: Record<string, number> };
+
+  const card = document.querySelector<HTMLElement>("[data-waffle]");
+  if (card) {
+    const { cells, villages } = JSON.parse(card.querySelector("[data-world]")!.textContent!) as { cells: string; villages: Village[] };
+    const canvas = card.querySelector<HTMLCanvasElement>("[data-canvas]")!;
+    const tip = card.querySelector<HTMLElement>("[data-tip]")!;
+    const sw = card.querySelector<HTMLButtonElement>("[data-switch]")!;
+    const caught = card.querySelector<HTMLElement>("[data-caught]")!;
+    const legends = [card.querySelector<HTMLElement>(".legend-flag")!, card.querySelector<HTMLElement>(".legend-tier")!];
+    const COLS = 100;
+    const VROWS = 5;
+    const N = cells.length;
+    const TOTAL = Number(caught.textContent!.replace(/\D/g, ""));
+    const FLAGGED = [...cells].filter((c) => c !== c.toLowerCase()).length;
+
+    let byTier = false;
+    let hover = -1;
+    // progress: dim reveal (villages shown), flag scan (0..1), tier scan (0..1)
+    let shown = villages.length;
+    let scan = 1;
+    let tierScan = 1;
+    let raf = 0;
+
+    const geo = (w: number) => {
+      const pitch = w / (COLS + 0.2);
+      return { pitch, size: pitch > 5 ? pitch - 1 : pitch * 0.78, vgap: pitch * 0.4 };
+    };
+    const rowY = (row: number, g: ReturnType<typeof geo>) => row * g.pitch + Math.floor(row / VROWS) * g.vgap;
+
+    function palette() {
+      const cs = getComputedStyle(card!);
+      const v = (n: string) => cs.getPropertyValue(n).trim();
+      return { flag: v("--text"), clean: v("--surface-3"), L: v("--risk-low"), M: v("--risk-medium"), H: v("--risk-high"), U: v("--risk-unclear"), line: v("--text") };
+    }
+
+    function draw() {
+      const { ctx, w, h } = fitCanvas(canvas);
+      const g = geo(w);
+      const p = palette();
+      ctx.clearRect(0, 0, w, h);
+      const scanY = scan * h;
+      const tierY = tierScan * h;
+      for (let i = 0; i < N; i++) {
+        const row = Math.floor(i / COLS);
+        const v = Math.floor(row / VROWS);
+        if (v >= shown) break;
+        const x = (i % COLS) * g.pitch;
+        const y = rowY(row, g);
+        const c = cells[i];
+        const flagged = c !== c.toLowerCase();
+        let col = p.clean;
+        let alpha = 1;
+        const tierOn = byTier ? y < tierY : y >= tierY;
+        if (tierOn) col = p[c.toUpperCase() as "L" | "M" | "H" | "U"];
+        else if (y < scanY) col = flagged ? p.flag : p.clean;
+        else alpha = 0.55;
+        if (hover >= 0 && v !== hover) alpha *= 0.35;
+        ctx.globalAlpha = alpha;
+        ctx.fillStyle = col;
+        ctx.fillRect(x, y, g.size, g.size);
+      }
+      ctx.globalAlpha = 1;
+      const line = scan > 0 && scan < 1 ? scanY : tierScan > 0 && tierScan < 1 ? tierY : -1;
+      if (line >= 0) {
+        ctx.fillStyle = p.line;
+        ctx.globalAlpha = 0.9;
+        ctx.fillRect(0, line - 1, w, 2);
+        ctx.globalAlpha = 0.12;
+        ctx.fillRect(0, line - 14, w, 12);
+        ctx.globalAlpha = 1;
+      }
+    }
+
+    function animate(ms: number, step: (t: number) => void, done?: () => void) {
+      cancelAnimationFrame(raf);
+      const t0 = performance.now();
+      const tick = (now: number) => {
+        const t = Math.min(1, (now - t0) / ms);
+        step(t);
+        draw();
+        if (t < 1) raf = requestAnimationFrame(tick);
+        else done?.();
+      };
+      raf = requestAnimationFrame(tick);
+    }
+    const easeInOut = (t: number) => (t < 0.5 ? 4 * t * t * t : 1 - (-2 * t + 2) ** 3 / 2);
+
+    function play() {
+      if (reducedMotion()) return draw();
+      shown = 0;
+      scan = 0;
+      caught.textContent = "0";
+      animate(villages.length * 30 + 120, (t) => (shown = Math.min(villages.length, Math.ceil(t * villages.length))), () =>
+        animate(1200, (t) => {
+          scan = easeInOut(t);
+          // count defects in step with the flagged parcels the line has passed
+          const w = canvas.clientWidth;
+          const g = geo(w);
+          const h = canvas.clientHeight;
+          let seen = 0;
+          for (let i = 0; i < N; i++) {
+            if (rowY(Math.floor(i / COLS), g) >= scan * h) break;
+            if (cells[i] !== cells[i].toLowerCase()) seen++;
+          }
+          caught.textContent = int((seen / FLAGGED) * TOTAL);
+        }, () => (caught.textContent = int(TOTAL))),
+      );
+    }
+
+    sw.addEventListener("click", () => {
+      byTier = !byTier;
+      sw.setAttribute("aria-checked", String(byTier));
+      legends[0].hidden = byTier;
+      legends[1].hidden = !byTier;
+      scan = 1;
+      shown = villages.length;
+      caught.textContent = int(TOTAL);
+      if (reducedMotion()) {
+        tierScan = 1;
+        return draw();
+      }
+      tierScan = 0;
+      animate(700, (t) => (tierScan = easeInOut(t)));
+    });
+
+    // Name a village band on hover or tap
+    const pick = (e: PointerEvent) => {
+      const r = canvas.getBoundingClientRect();
+      const g = geo(r.width);
+      const y = e.clientY - r.top;
+      const band = g.pitch * VROWS + g.vgap;
+      const v = Math.max(0, Math.min(villages.length - 1, Math.floor(y / band)));
+      if (v !== hover) {
+        hover = v;
+        const d = villages[v];
+        tip.innerHTML = byTier
+          ? `<strong>${d.name}</strong> <span class="muted">· Low ${d.t.L} · Medium ${d.t.M} · High ${d.t.H} · Unclear ${d.t.U}</span>`
+          : `<strong>${d.name}</strong> <span class="muted">· ${d.flagged} of ${d.count} flagged</span>`;
+        if (!raf || (scan >= 1 && tierScan >= 1)) draw();
+      }
+      tip.style.top = `${v * band - 40}px`;
+      const tw = tip.offsetWidth;
+      tip.style.transform = `translateX(${Math.max(0, Math.min(r.width - tw, e.clientX - r.left - tw / 2))}px)`;
+      tip.classList.add("on");
+    };
+    const clear = () => {
+      hover = -1;
+      tip.classList.remove("on");
+      if (scan >= 1 && tierScan >= 1) draw();
+    };
+    canvas.addEventListener("pointermove", pick);
+    canvas.addEventListener("pointerdown", pick);
+    canvas.addEventListener("pointerleave", clear);
+
+    if (!reducedMotion()) {
+      // Empty until first seen, so the reveal never flashes the final picture first
+      shown = 0;
+      scan = 0;
+      caught.textContent = "0";
+    }
+    new ResizeObserver(() => draw()).observe(canvas);
+    new MutationObserver(() => draw()).observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme"] });
+    draw();
+    onceInView(canvas, play, 0.35);
+  }
+</script>

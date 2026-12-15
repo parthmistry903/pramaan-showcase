@@ -1,0 +1,442 @@
+---
+// Step 4 · Cure: two real checkboxes choose between the four recorded what-if states. The outputs count between
+// recorded values and the ring glides across the scatter of all four.
+import s35 from "../../data/survey35.json";
+import { pct, inr, inrShort } from "../../lib/format";
+
+const cures = [
+  { name: "COMPLETE_MUTATION", label: "Complete the mutation", sub: "Fixes the 15-month-late 7/12 entry" },
+  { name: "OBTAIN_RELEASE_DEED", label: "Obtain the release deed", sub: "Clears the Vidarbha Kisan Bank loan" },
+];
+const states = s35.whatif.states as Record<string, { probability: number; tier: string; cure_months: number; premium_inr: number }>;
+const X_MAX = 0.35;
+const Y_MAX = 500_000;
+const short: Record<string, string> = {
+  "": "No cures",
+  COMPLETE_MUTATION: "Mutation",
+  OBTAIN_RELEASE_DEED: "Release deed",
+  "COMPLETE_MUTATION,OBTAIN_RELEASE_DEED": "Both",
+};
+const points = Object.entries(states).map(([k, s]) => ({
+  key: k,
+  label: short[k],
+  x: s.probability / X_MAX,
+  y: 1 - s.premium_inr / Y_MAX,
+  ...s,
+}));
+const s0 = states[""];
+const months = (m: number) => `${m} ${m === 1 ? "month" : "months"}`;
+const tierName = (t: string) => (t === "LOW" ? "Low risk" : t === "HIGH" ? "High risk" : "Medium risk");
+const data = JSON.stringify(Object.fromEntries(points.map((p) => [p.key, { p: p.probability, t: p.tier, m: p.cure_months, v: p.premium_inr, x: p.x, y: p.y }])));
+---
+
+<div class="cure" data-vis="cure" data-states={data}>
+  <fieldset class="toggles">
+    <legend class="sr-only">Cures the seller can make</legend>
+    {
+      cures.map((c) => (
+        <label class="toggle">
+          <input type="checkbox" name={c.name} />
+          <span class="box" aria-hidden="true">
+            <svg viewBox="0 0 16 16" width="14" height="14">
+              <path d="M3.5 8.4 6.6 11.4 12.5 4.8" />
+            </svg>
+          </span>
+          <span class="t-text">
+            <span class="t-label">{c.label}</span>
+            <span class="t-sub">{c.sub}</span>
+          </span>
+        </label>
+      ))
+    }
+  </fieldset>
+
+  <div class="outs" aria-hidden="true">
+    <div class="out">
+      <p class="out-label">Chance of a dispute</p>
+      <p class="out-val">
+        <span class="num" data-o="p">{pct(s0.probability, 1)}</span>
+        <span class="tier tier-medium" data-o="tier">{tierName(s0.tier)}</span>
+      </p>
+    </div>
+    <div class="out">
+      <p class="out-label">Fair bayana</p>
+      <p class="out-val"><span class="num" data-o="v">{inr(s0.premium_inr)}</span></p>
+    </div>
+    <div class="out">
+      <p class="out-label">Waiting for cures</p>
+      <p class="out-val"><span class="num" data-o="m">{months(s0.cure_months)}</span></p>
+    </div>
+  </div>
+  <p class="sr-only" aria-live="polite" data-live></p>
+
+  <figure class="scatter">
+    <figcaption class="sc-title">All four recorded combinations</figcaption>
+    <div class="sc-wrap">
+      <span class="y-name caption">Fair bayana</span>
+      <div class="plot" role="img" aria-label={points.map((p) => `${p.label}: ${pct(p.probability, 1)} chance of a dispute, bayana ${inr(p.premium_inr)}`).join("; ")}>
+        <span class="lowzone" style={`width: ${(0.15 / X_MAX) * 100}%`}><span>Low risk</span></span>
+        {[0, 200_000, 400_000].map((v) => (
+          <span class="gy" style={`top: ${(1 - v / Y_MAX) * 100}%`}>
+            <span class="num">{v === 0 ? "₹0" : inrShort(v)}</span>
+          </span>
+        ))}
+        {points.map((p) => (
+          <span class="pt" style={`left: ${p.x * 100}%; top: ${p.y * 100}%`} data-key={p.key}>
+            <span class:list={["pt-label", { left: p.x > 0.7 }]}>{p.label}</span>
+          </span>
+        ))}
+        <span class="ring" style={`--x: ${points[0].x}; --y: ${points[0].y}`} />
+      </div>
+      <div class="xticks" aria-hidden="true">
+        {[0, 0.1, 0.2, 0.3].map((v) => (
+          <span class="num" style={`left: ${(v / X_MAX) * 100}%`}>{pct(v)}</span>
+        ))}
+      </div>
+      <span class="x-name caption">Chance of a dispute</span>
+    </div>
+  </figure>
+  <p class="small muted insight">Lower risk makes the right to buy worth more, so the fair bayana rises.</p>
+</div>
+
+<style>
+  .cure {
+    display: grid;
+    gap: var(--s-5);
+  }
+  .cure > * {
+    min-width: 0;
+  }
+  .toggles {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: var(--s-3);
+    margin: 0;
+    padding: 0;
+    border: 0;
+  }
+  .toggle {
+    position: relative;
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    gap: var(--s-3);
+    align-items: start;
+    padding: var(--s-4);
+    border: 1px solid var(--line-2);
+    border-radius: var(--r-md);
+    background: var(--surface);
+    cursor: pointer;
+    -webkit-tap-highlight-color: transparent;
+    transition:
+      border-color var(--dur-1) var(--ease-out),
+      background-color var(--dur-2) var(--ease-out),
+      transform var(--dur-1) var(--ease-out);
+  }
+  .toggle:active {
+    transform: scale(0.985);
+  }
+  .toggle input {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    margin: 0;
+    opacity: 0;
+    cursor: pointer;
+  }
+  .box {
+    display: grid;
+    place-items: center;
+    width: 22px;
+    height: 22px;
+    margin-top: 1px;
+    border: 1.5px solid var(--line-3);
+    border-radius: 6px;
+    transition:
+      background-color var(--dur-1) var(--ease-out),
+      border-color var(--dur-1) var(--ease-out);
+  }
+  .box path {
+    fill: none;
+    stroke: #191512;
+    stroke-width: 2;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+    stroke-dasharray: 14;
+    stroke-dashoffset: 14;
+    transition: stroke-dashoffset var(--dur-2) var(--ease-out);
+  }
+  .t-text {
+    display: grid;
+    gap: 2px;
+  }
+  .t-label {
+    color: var(--text);
+    font-size: var(--text-small);
+    font-weight: 600;
+    line-height: 1.3;
+  }
+  .t-sub {
+    color: var(--text-3);
+    font-size: var(--text-label);
+    line-height: 1.4;
+  }
+  .toggle:has(input:checked) {
+    border-color: color-mix(in oklab, var(--accent-ink) 70%, transparent);
+    background: color-mix(in oklab, var(--accent-ink) 9%, var(--surface));
+  }
+  .toggle:has(input:checked) .box {
+    border-color: var(--accent-ink);
+    background: var(--accent-ink);
+  }
+  .toggle:has(input:checked) .box path {
+    stroke-dashoffset: 0;
+  }
+  .toggle:has(input:focus-visible) {
+    outline: 2px solid var(--accent-ink);
+    outline-offset: 3px;
+  }
+  @media (hover: hover) {
+    .toggle:hover {
+      border-color: var(--text-4);
+      background: var(--surface-2);
+    }
+  }
+
+  .outs {
+    display: grid;
+    grid-template-columns: 1.25fr 1fr 1fr;
+    border: 1px solid var(--line-2);
+    border-radius: var(--r-md);
+    overflow: hidden;
+  }
+  .out {
+    display: grid;
+    gap: var(--s-1);
+    padding: var(--s-4);
+    background: var(--bg-deep);
+  }
+  .out + .out {
+    border-left: 1px solid var(--line-2);
+  }
+  .out-label {
+    color: var(--text-3);
+    font-size: var(--text-label);
+    font-weight: 500;
+  }
+  .out-val {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--s-1) var(--s-3);
+    color: var(--text);
+    font-size: clamp(1.25rem, 1rem + 0.8vw, 1.6rem);
+    font-weight: 500;
+    letter-spacing: -0.02em;
+    line-height: 1.15;
+  }
+  .out-val .tier {
+    letter-spacing: 0;
+  }
+
+  .scatter {
+    display: grid;
+    gap: var(--s-3);
+  }
+  .sc-title {
+    color: var(--text-3);
+    font-size: var(--text-label);
+    font-weight: 500;
+  }
+  .sc-wrap {
+    display: grid;
+    gap: 6px;
+    padding-left: 54px;
+  }
+  .y-name {
+    margin-left: -54px;
+  }
+  .x-name {
+    justify-self: end;
+  }
+  .plot {
+    position: relative;
+    height: 170px;
+    border-bottom: 1px solid var(--chart-axis);
+    border-left: 1px solid var(--chart-axis);
+    container-type: size;
+  }
+  .lowzone {
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    left: 0;
+    background: color-mix(in oklab, var(--risk-low) 7%, transparent);
+  }
+  .lowzone span {
+    position: absolute;
+    bottom: 6px;
+    left: 8px;
+    color: var(--risk-low);
+    font-size: 0.75rem;
+    font-weight: 500;
+  }
+  .gy {
+    position: absolute;
+    right: 0;
+    left: 0;
+    height: 1px;
+    background: var(--chart-grid);
+  }
+  .gy span {
+    position: absolute;
+    right: calc(100% + 8px);
+    top: -0.6em;
+    color: var(--text-4);
+    font-size: 0.75rem;
+    line-height: 1.2;
+    white-space: nowrap;
+  }
+  .pt {
+    position: absolute;
+    width: 9px;
+    height: 9px;
+    margin: -4.5px 0 0 -4.5px;
+    border-radius: 50%;
+    background: var(--text-3);
+  }
+  .pt-label {
+    position: absolute;
+    bottom: 13px;
+    left: 13px;
+    color: var(--text-3);
+    font-size: 0.75rem;
+    font-weight: 500;
+    white-space: nowrap;
+    transition: color var(--dur-2) var(--ease-out);
+  }
+  .pt-label.left {
+    right: 13px;
+    left: auto;
+  }
+  .pt.is-on {
+    background: var(--text);
+  }
+  .pt.is-on .pt-label {
+    color: var(--text);
+  }
+  .ring {
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: 22px;
+    height: 22px;
+    margin: -11px 0 0 -11px;
+    border: 1.5px solid var(--text);
+    border-radius: 50%;
+    box-shadow: 0 0 0 4px color-mix(in oklab, var(--text) 10%, transparent);
+    transform: translate(calc(var(--x) * 100cqw), calc(var(--y) * 100cqh));
+    transition: transform 500ms var(--ease-in-out);
+    pointer-events: none;
+  }
+  .xticks {
+    position: relative;
+    height: 16px;
+    color: var(--text-4);
+    font-size: 0.75rem;
+  }
+  .xticks span {
+    position: absolute;
+    top: 0;
+    transform: translateX(-50%);
+  }
+  .xticks span:first-child {
+    transform: none;
+  }
+  .x-name {
+    margin-top: -4px;
+  }
+  .insight {
+    max-width: 56ch;
+  }
+
+  @container (max-width: 520px) {
+    .toggles {
+      grid-template-columns: minmax(0, 1fr);
+    }
+    .outs {
+      grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    }
+    .out:first-child {
+      grid-column: 1 / -1;
+    }
+    .out:nth-child(2) {
+      border-left: 0;
+      border-top: 1px solid var(--line-2);
+    }
+    .out:nth-child(3) {
+      border-top: 1px solid var(--line-2);
+    }
+    .sc-wrap {
+      padding-left: 46px;
+    }
+    .y-name {
+      margin-left: -46px;
+    }
+  }
+</style>
+
+<script>
+  import { enter, stagger, onStep, tween, easeSpring } from "../../lib/walk-anim";
+  import { pct, inr } from "../../lib/format";
+
+  type State = { p: number; t: string; m: number; v: number; x: number; y: number };
+  const tierName = (t: string) => (t === "LOW" ? "Low risk" : t === "HIGH" ? "High risk" : "Medium risk");
+  const months = (m: number) => `${m} ${m === 1 ? "month" : "months"}`;
+
+  document.querySelectorAll<HTMLElement>('[data-vis="cure"]').forEach((root) => {
+    const states: Record<string, State> = JSON.parse(root.dataset.states!);
+    const boxes = [...root.querySelectorAll<HTMLInputElement>('input[type="checkbox"]')];
+    const o = (k: string) => root.querySelector<HTMLElement>(`[data-o="${k}"]`)!;
+    const ring = root.querySelector<HTMLElement>(".ring")!;
+    const live = root.querySelector<HTMLElement>("[data-live]")!;
+    const pts = [...root.querySelectorAll<HTMLElement>(".pt")];
+    let shown = states[""];
+
+    const key = () =>
+      boxes
+        .filter((b) => b.checked)
+        .map((b) => b.name)
+        .join(",");
+
+    function show(animate: boolean) {
+      const k = key();
+      const s = states[k];
+      const ms = animate ? 450 : 0;
+      tween(o("p"), s.p, (n) => pct(n, 1), ms, shown.p);
+      tween(o("v"), s.v, inr, ms, shown.v);
+      o("m").textContent = months(s.m);
+      const chip = o("tier");
+      chip.textContent = tierName(s.t);
+      chip.className = `tier tier-${s.t.toLowerCase()}`;
+      ring.style.setProperty("--x", String(s.x));
+      ring.style.setProperty("--y", String(s.y));
+      pts.forEach((p) => p.classList.toggle("is-on", p.dataset.key === k));
+      if (animate) {
+        live.textContent = `Chance of a dispute ${pct(s.p, 1)}, ${tierName(s.t).toLowerCase()}. Fair bayana ${inr(s.v)}. Waiting for cures: ${months(s.m)}.`;
+      }
+      shown = s;
+    }
+    boxes.forEach((b) => b.addEventListener("change", () => show(true)));
+    show(false);
+
+    onStep(root, () => {
+      const q = (s: string) => root.querySelectorAll<HTMLElement>(s);
+      stagger(q(".toggle"), { opacity: 0, transform: "translateY(8px)" }, 80, { delay: 50 });
+      stagger(q(".out"), { opacity: 0, transform: "translateY(8px)" }, 70, { delay: 200 });
+      stagger(q(".gy, .lowzone"), { opacity: 0 }, 40, { duration: 400, delay: 350 });
+      stagger(q(".pt"), { opacity: 0, transform: "scale(0)" }, 90, { duration: 420, delay: 500, easing: easeSpring() });
+      enter(ring, { opacity: 0, scale: "1.8" }, { duration: 500, delay: 900, easing: easeSpring() });
+    });
+  });
+</script>

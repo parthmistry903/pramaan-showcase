@@ -1,0 +1,166 @@
+/* Pramaan showcase: design tokens. Every colour, size, radius and motion value on the page comes from here.
+   The palette is the Pramaan app's own (pramaan.parthmistry.me), so the showcase and the app feel like one product:
+   warm obsidian ink, archival cream, one vermilion accent, and four risk-tier hues that always travel with a label.
+   Dark is the default; [data-theme="light"] is its warm-paper twin. `.ink` forces the dark values inside any panel,
+   in either theme (the app does the same for its risk card). */
+
+:root,
+[data-theme="dark"],
+.ink,
+.ink-panel {
+  color-scheme: dark;
+
+  /* Surfaces: a warm luminance ladder. Elevation is tone plus a 1px hairline, never a muddy drop shadow. */
+  --bg: #0e0c0a; /* page canvas */
+  --bg-deep: #090806; /* recessed wells: code, plot backgrounds, slider tracks */
+  --surface: #171411; /* cards and panels */
+  --surface-2: #1f1b17; /* raised: hover, active tab, popover */
+  --surface-3: #2a251f; /* subtle fills: segmented track, selected row */
+
+  /* Hairlines and control borders */
+  --line: rgb(239 236 228 / 0.08); /* structural hairlines */
+  --line-2: rgb(239 236 228 / 0.14); /* card borders, dividers that must read */
+  --line-3: rgb(239 236 228 / 0.26); /* control borders: checkbox, input, ghost button (>= 3:1) */
+  --edge-light: rgb(255 255 255 / 0.05); /* the lit top edge of a card: inset 0 1px 0 */
+
+  /* Text: an APCA-checked ramp. --text-2 is for paragraphs; --text-3 for labels and captions only. */
+  --text: #efece4; /* headings, numbers, primary labels: 15.5:1 on --bg */
+  --text-2: #cfc8bc; /* body copy: 11.6:1 */
+  --text-3: #a59d91; /* labels, captions, axis ticks: 7.2:1 */
+  --text-4: #7b7469; /* decoration and disabled only: never body text */
+
+  /* The one accent: vermilion, from the logo. Primary actions, focus, the brand mark and "this one" highlights.
+     Never a risk tier and never a chart series of risk. */
+  --accent: #d33822; /* button fills, with --on-accent text (4.8:1) */
+  --accent-press: #b52c19; /* hover and press darken, so text contrast rises */
+  --on-accent: #ffffff;
+  --accent-ink: #f0553a; /* vermilion as text, icons, active indicators: 5.6:1 on --bg */
+  --accent-soft: rgb(211 56 34 / 0.16); /* tinted fills */
+  --accent-glow: rgb(211 56 34 / 0.38); /* button glow, focus halo */
+  --ember: rgb(211 56 34 / 0.13); /* the still background light behind the hero */
+  --blush: #f2c8c0; /* the logo's second colour: decorative accents only */
+
+  /* Risk tiers (the app's own): always shown with a dot or marker AND the tier's name */
+  --risk-low: #3dd68c;
+  --risk-medium: #f2b33d;
+  --risk-high: #f7618a;
+  --risk-unclear: #a59d91;
+  --info: #56b4e9; /* restricted zones, neutral data series: sky blue, apart from every risk hue */
+
+  /* Depth */
+  --shadow-1: 0 1px 0 var(--edge-light) inset, 0 24px 48px -28px rgb(0 0 0 / 0.85);
+  --shadow-2: 0 1px 0 var(--edge-light) inset, 0 32px 64px -28px rgb(0 0 0 / 0.95), 0 6px 18px rgb(0 0 0 / 0.35);
+
+  /* Charts */
+  --chart-grid: rgb(239 236 228 / 0.07);
+  --chart-axis: rgb(239 236 228 / 0.18);
+}
+
+[data-theme="light"] {
+  color-scheme: light;
+
+  --bg: #f3f1ec;
+  --bg-deep: #e9e5dc;
+  --surface: #fbfaf7;
+  --surface-2: #ffffff;
+  --surface-3: #ede9e1;
+
+  --line: rgb(23 20 16 / 0.09);
+  --line-2: rgb(23 20 16 / 0.15);
+  --line-3: rgb(23 20 16 / 0.34);
+  --edge-light: rgb(255 255 255 / 0.9);
+
+  --text: #171410;
+  --text-2: #3f3a33;
+  --text-3: #6a645a;
+  --text-4: #8b8377;
+
+  --accent: #d33822;
+  --accent-press: #b52c19;
+  --on-accent: #ffffff;
+  --accent-ink: #b8301c; /* darker, so links stay >= 4.5:1 on paper */
+  --accent-soft: rgb(211 56 34 / 0.09);
+  --accent-glow: rgb(211 56 34 / 0.28);
+  --ember: rgb(211 56 34 / 0.07);
+
+  --risk-low: #086a43;
+  --risk-medium: #7f4d00;
+  --risk-high: #c2255c;
+  --risk-unclear: #6a645a;
+  --info: #0072b2;
+
+  --shadow-1: 0 1px 0 var(--edge-light) inset, 0 1px 2px rgb(23 20 16 / 0.05), 0 18px 40px -24px rgb(23 20 16 / 0.22);
+  --shadow-2: 0 1px 0 var(--edge-light) inset, 0 2px 4px rgb(23 20 16 / 0.06), 0 28px 56px -22px rgb(23 20 16 / 0.3);
+
+  --chart-grid: rgb(23 20 16 / 0.08);
+  --chart-axis: rgb(23 20 16 / 0.24);
+}
+
+/* `.ink` and `.ink-panel` keep the dark ember look in the light theme too; re-assert text colour inside them */
+.ink,
+.ink-panel {
+  color: var(--text);
+}
+
+/* Theme-invariant tokens */
+:root {
+  /* Type. Mona Sans (variable: weight 200-900, width 75-125%) for everything; IBM Plex Mono only for record IDs,
+     hashes and code; Noto Sans Devanagari only for the word प्रमाण. Weights stay at 400, 500 and 600. */
+  --font-sans: "Mona Sans Variable", "Mona Sans", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-mono: "IBM Plex Mono", ui-monospace, "SF Mono", Menlo, monospace;
+  --font-deva: "Noto Sans Devanagari", "Kohinoor Devanagari", "Mangal", sans-serif;
+  --stretch-display: 112%; /* display headings run semi-expanded; body text stays at 100% */
+
+  --text-hero: clamp(2.6rem, 1.55rem + 4.4vw, 5.25rem); /* 42px at 375, 84px at 1440 */
+  --text-h2: clamp(2rem, 1.45rem + 2.4vw, 3.5rem); /* 32 -> 56 */
+  --text-h3: clamp(1.375rem, 1.2rem + 0.75vw, 1.875rem); /* 22 -> 30 */
+  --text-h4: 1.1875rem; /* 19: card titles */
+  --text-lede: clamp(1.0625rem, 1rem + 0.3vw, 1.25rem); /* 17 -> 20 */
+  --text-body: 1.0625rem; /* 17 */
+  --text-small: 0.9375rem; /* 15 */
+  --text-label: 0.8125rem; /* 13: eyebrows, captions, chips */
+  --text-stat: clamp(2.25rem, 1.7rem + 2.2vw, 3.75rem); /* big numbers */
+
+  /* Space: a 4px ladder */
+  --s-1: 4px;
+  --s-2: 8px;
+  --s-3: 12px;
+  --s-4: 16px;
+  --s-5: 20px;
+  --s-6: 24px;
+  --s-8: 32px;
+  --s-10: 40px;
+  --s-12: 48px;
+  --s-16: 64px;
+  --s-20: 80px;
+  --s-24: 96px;
+  --s-32: 128px;
+  --section-y: clamp(88px, 5.5rem + 3.5vw, 152px); /* vertical padding of each act */
+
+  /* Layout */
+  --page-max: 1200px;
+  --gutter: clamp(20px, 5vw, 56px);
+  --nav-h: 64px;
+
+  /* Shape: concentric radii (inner = outer - padding) */
+  --r-xs: 6px;
+  --r-sm: 10px;
+  --r-md: 16px;
+  --r-lg: 24px;
+  --r-xl: 32px;
+  --r-pill: 999px;
+
+  /* Motion. Composited properties only (transform, opacity, clip-path, stroke-dashoffset). */
+  --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+  --ease-in-out: cubic-bezier(0.65, 0, 0.35, 1);
+  --ease-drawer: cubic-bezier(0.32, 0.72, 0, 1);
+  /* A damped spring (zeta 0.72, ~4% overshoot) for things that land: chips, sheets, the lifted parcel */
+  --ease-spring: linear(0, 0.0308, 0.108, 0.2124, 0.3293, 0.448, 0.5611, 0.6637, 0.7533, 0.8288, 0.8903, 0.9386, 0.9752,
+      1.0016, 1.0196, 1.0307, 1.0365, 1.0384, 1.0374, 1.0346, 1.0307, 1.0262, 1.0217, 1.0173, 1.0133, 1.0098, 1.0068,
+      1.0044, 1.0025, 1.0011, 1, 0.9993, 0.9989, 0.9995, 1);
+  --dur-1: 160ms; /* hover, press */
+  --dur-2: 280ms; /* small state changes */
+  --dur-3: 600ms; /* reveals */
+  --dur-4: 900ms; /* count-ups, chart draws */
+  --dur-5: 1400ms; /* one-shot traces */
+}

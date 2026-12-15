@@ -1,0 +1,272 @@
+---
+// The top bar: brand, section links (from 960px), theme switch and the one primary action.
+// Transparent over the hero; solid with a hairline once the page scrolls. A 2px vermilion line tracks reading progress.
+import Icon from "./Icon.astro";
+import { APP } from "../lib/links";
+
+const links = [
+  ["#problem", "Problem"],
+  ["#walkthrough", "Walkthrough"],
+  ["#results", "Results"],
+  ["#architecture", "How it's built"],
+];
+---
+
+<header class="nav" data-nav>
+  <div class="nav-inner container">
+    <a class="brand" href="#top">
+      <img src="/favicon.svg" width="28" height="28" alt="" />
+      <span class="brand-name">Pramaan</span>
+      <span class="brand-by">by Parth Mistry</span>
+    </a>
+    <nav class="nav-links" aria-label="Sections">
+      <ul role="list">
+        {links.map(([href, text]) => <li><a href={href} data-nav-link>{text}</a></li>)}
+      </ul>
+    </nav>
+    <div class="nav-actions">
+      <button class="theme-btn" type="button" data-theme-toggle aria-label="Switch to light theme">
+        <span class="when-dark"><Icon name="sun" size={18} /></span>
+        <span class="when-light"><Icon name="moon" size={18} /></span>
+      </button>
+      <a class="btn btn-primary btn-sm" href={APP} target="_blank" rel="noopener">
+        Open the app<span class="glyph glyph-out" aria-hidden="true">↗</span>
+        <span class="sr-only">(opens in a new tab)</span>
+      </a>
+    </div>
+  </div>
+  <div class="nav-progress" aria-hidden="true"></div>
+</header>
+
+<style>
+  .nav {
+    position: fixed;
+    inset: 0 0 auto;
+    z-index: 50;
+    height: var(--nav-h);
+    border-bottom: 1px solid transparent;
+    transition:
+      background-color var(--dur-2) var(--ease-out),
+      border-color var(--dur-2) var(--ease-out);
+  }
+
+  .nav[data-scrolled] {
+    border-bottom-color: var(--line);
+    background: color-mix(in oklab, var(--bg) 84%, transparent);
+    -webkit-backdrop-filter: blur(14px) saturate(140%);
+    backdrop-filter: blur(14px) saturate(140%);
+  }
+
+  .nav-inner {
+    display: flex;
+    align-items: center;
+    gap: var(--s-6);
+    height: 100%;
+  }
+
+  .brand {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.6rem;
+    color: var(--text);
+    text-decoration: none;
+  }
+
+  .brand img {
+    border-radius: 8px;
+  }
+
+  .brand-name {
+    font-size: 1.0625rem;
+    font-weight: 600;
+    letter-spacing: -0.02em;
+  }
+
+  .brand-by {
+    display: none;
+    padding-left: 0.6rem;
+    border-left: 1px solid var(--line-2);
+    color: var(--text-3);
+    font-size: var(--text-label);
+    font-weight: 500;
+  }
+
+  .nav-links {
+    display: none;
+    margin-inline: auto;
+  }
+
+  .nav-links ul {
+    display: flex;
+    gap: var(--s-1);
+  }
+
+  .nav-links a {
+    display: inline-flex;
+    align-items: center;
+    height: 2.25rem;
+    padding: 0 0.85rem;
+    border-radius: var(--r-pill);
+    color: var(--text-3);
+    font-size: 0.875rem;
+    font-weight: 500;
+    text-decoration: none;
+    transition:
+      color var(--dur-1) var(--ease-out),
+      background-color var(--dur-1) var(--ease-out);
+  }
+
+  .nav-links a[aria-current] {
+    color: var(--text);
+    background: var(--surface-2);
+  }
+
+  @media (hover: hover) {
+    .nav-links a:hover {
+      color: var(--text);
+    }
+    .theme-btn:hover {
+      color: var(--text);
+      border-color: var(--line-3);
+    }
+  }
+
+  .nav-actions {
+    display: flex;
+    align-items: center;
+    gap: var(--s-2);
+    margin-left: auto;
+  }
+
+  .theme-btn {
+    display: inline-grid;
+    place-items: center;
+    width: 2.375rem;
+    height: 2.375rem;
+    border: 1px solid var(--line-2);
+    border-radius: 50%;
+    background: transparent;
+    color: var(--text-3);
+    transition:
+      color var(--dur-1) var(--ease-out),
+      border-color var(--dur-1) var(--ease-out);
+  }
+
+  /* The theme button shows the theme it switches to */
+  :global([data-theme="dark"]) .when-light,
+  :global([data-theme="light"]) .when-dark {
+    display: none;
+  }
+
+  .nav-progress {
+    display: none;
+  }
+
+  @supports (animation-timeline: scroll()) {
+    .nav-progress {
+      display: block;
+      position: absolute;
+      inset: auto 0 -1px;
+      height: 2px;
+      background: var(--accent);
+      transform-origin: 0 50%;
+      transform: scaleX(0);
+      animation: read-progress linear both;
+      animation-timeline: scroll(root block);
+    }
+    @keyframes read-progress {
+      to {
+        transform: scaleX(1);
+      }
+    }
+  }
+
+  /* Phones: 44px touch targets */
+  @media (max-width: 639px) {
+    .theme-btn {
+      width: 2.75rem;
+      height: 2.75rem;
+    }
+    .nav-actions .btn {
+      min-height: 2.75rem;
+    }
+  }
+
+  /* The narrowest phones: a little less air so the brand, switch and button fit on one line */
+  @media (max-width: 359px) {
+    .nav-inner {
+      gap: var(--s-3);
+    }
+    .nav-actions .btn {
+      padding: 0 0.85rem;
+    }
+    /* The mark carries the brand; the name stays for screen readers */
+    .brand-name {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      overflow: hidden;
+      clip-path: inset(50%);
+      white-space: nowrap;
+    }
+  }
+
+  @media (min-width: 640px) {
+    .brand-by {
+      display: inline;
+    }
+  }
+
+  @media (min-width: 960px) {
+    .nav-links {
+      display: block;
+    }
+    .nav-links + .nav-actions {
+      margin-left: 0;
+    }
+  }
+</style>
+
+<script>
+  const nav = document.querySelector<HTMLElement>("[data-nav]")!;
+  const toggle = document.querySelector<HTMLButtonElement>("[data-theme-toggle]")!;
+  const root = document.documentElement;
+  const meta = document.querySelector<HTMLMetaElement>('meta[name="theme-color"]');
+
+  // Solid bar once the page scrolls
+  const onScroll = () => nav.toggleAttribute("data-scrolled", scrollY > 8);
+  addEventListener("scroll", onScroll, { passive: true });
+  onScroll();
+
+  // Theme switch: instant swap (no animated colours), saved for the next visit
+  const label = () => {
+    const dark = root.dataset.theme !== "light";
+    toggle.setAttribute("aria-label", dark ? "Switch to light theme" : "Switch to dark theme");
+    meta?.setAttribute("content", dark ? "#0e0c0a" : "#f3f1ec");
+  };
+  toggle.addEventListener("click", () => {
+    root.dataset.theme = root.dataset.theme === "light" ? "dark" : "light";
+    try {
+      localStorage.setItem("theme", root.dataset.theme);
+    } catch {}
+    label();
+  });
+  label();
+
+  // Mark the link of the section in view
+  const links = [...document.querySelectorAll<HTMLAnchorElement>("[data-nav-link]")];
+  const sections = links.map((a) => document.querySelector(a.hash)).filter(Boolean) as Element[];
+  const io = new IntersectionObserver(
+    (entries) => {
+      for (const e of entries) {
+        if (!e.isIntersecting) continue;
+        links.forEach((a) => a.toggleAttribute("aria-current", a.hash === `#${e.target.id}`));
+      }
+    },
+    { rootMargin: "-45% 0px -50% 0px" },
+  );
+  sections.forEach((s) => io.observe(s));
+  // Back in the hero, no section link is current
+  const top = document.querySelector("#top");
+  if (top) io.observe(top);
+</script>

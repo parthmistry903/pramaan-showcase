@@ -1,0 +1,801 @@
+---
+// The land plate: Jejuri's 110 real parcels on a slab in CSS 3D, Survey 35 extruded out of it as an amber block,
+// its four records stacked above, flat callouts on leader lines, and the verdict on top. HTML, SVG and CSS 3D only.
+// Geometry is computed here at build time; the client script only places the flat labels, tilts and spreads.
+import jejuri from "../../data/jejuri.json";
+import s35 from "../../data/survey35.json";
+import { inr, int, pct } from "../../lib/format";
+
+type Pt = [number, number];
+const K = 0.56; // px per metre
+const MARGIN = 30; // metres around the data
+const parcels = jejuri.parcels as { id: number; s: string; t: "L" | "M" | "H" | "U"; p: Pt[] }[];
+const xs = parcels.flatMap((p) => p.p.map((c) => c[0]));
+const ys = parcels.flatMap((p) => p.p.map((c) => c[1]));
+const minX = Math.min(...xs) - MARGIN;
+const minY = Math.min(...ys) - MARGIN;
+const W = Math.round((Math.max(...xs) + MARGIN - minX) * K);
+const H = Math.round((Math.max(...ys) + MARGIN - minY) * K);
+const px = ([x, y]: Pt): Pt => [(x - minX) * K, (y - minY) * K];
+const f = (n: number) => n.toFixed(1);
+const pathD = (pts: Pt[]) => `M${pts.map((p) => px(p).map(f).join(" ")).join("L")}Z`;
+
+// The plane is turned 137° (isometric, seen from the south), so Survey 35, near the map's south edge, sits at the
+// back of the plate and its records rise into clear space. The client tilt adds to these.
+const ROT_X = 57;
+const ROT_Z = 137;
+const rad = (ROT_Z * Math.PI) / 180;
+const toScreen = ([x, y]: Pt): Pt => [x * Math.cos(rad) - y * Math.sin(rad), x * Math.sin(rad) + y * Math.cos(rad)];
+
+// Parcels fade in on a diagonal sweep, left to right on screen
+const centre = (pts: Pt[]): Pt => [pts.reduce((a, p) => a + p[0], 0) / pts.length, pts.reduce((a, p) => a + p[1], 0) / pts.length];
+const sx = parcels.map((p) => toScreen(centre(p.p))[0]);
+const sMin = Math.min(...sx);
+const sMax = Math.max(...sx);
+const tiers = { L: "low", M: "medium", H: "high", U: "unclear" } as const;
+const ground = parcels
+  .filter((p) => p.s !== "35")
+  .map((p) => ({ d: pathD(p.p), tier: tiers[p.t], delay: Math.round(((sx[parcels.indexOf(p)] - sMin) / (sMax - sMin)) * 620) }));
+
+// Survey 35: the socket on the map and the extruded block over it
+const poly = s35.parcel.polygon as Pt[];
+const socket = pathD(poly);
+const o = px([0, 0]); // Survey 35's centre on the plane
+const bx = Math.min(...poly.map((p) => px(p)[0]));
+const by = Math.min(...poly.map((p) => px(p)[1]));
+const local = poly.map((p) => [px(p)[0] - bx, px(p)[1] - by] as Pt);
+const bw = Math.max(...local.map((p) => p[0]));
+const bh = Math.max(...local.map((p) => p[1]));
+const BLOCK = 34; // block height in px
+const c = centre(local);
+const faces = local.map((p1, i) => {
+  const p2 = local[(i + 1) % local.length];
+  const dx = p2[0] - p1[0];
+  const dy = p2[1] - p1[1];
+  const len = Math.hypot(dx, dy);
+  let n: Pt = [dy / len, -dx / len];
+  const mid: Pt = [(p1[0] + p2[0]) / 2 - c[0], (p1[1] + p2[1]) / 2 - c[1]];
+  if (n[0] * mid[0] + n[1] * mid[1] < 0) n = [-n[0], -n[1]];
+  // Light from the viewer's upper left: the front-left face is lit, the front-right face in shade
+  const sn = toScreen(n);
+  const lit = Math.max(0, Math.min(1, 0.5 - sn[0] * 0.5));
+  return {
+    style: `width:${f(len)}px;height:${BLOCK}px;transform:translate(${f(p1[0])}px,${f(p1[1])}px) rotateZ(${f((Math.atan2(dy, dx) * 180) / Math.PI)}deg) rotateX(90deg);--shade:${Math.round(42 - lit * 30)}%`,
+  };
+});
+const blockD = `M${local.map((p) => p.map(f).join(" ")).join("L")}Z`;
+
+// The slab's four edges, hanging 16px below the plane
+const SLAB = 16;
+const rect: Pt[] = [[0, 0], [W, 0], [W, H], [0, H]];
+const slab = rect.map((p1, i) => {
+  const p2 = rect[(i + 1) % 4];
+  const ang = Math.atan2(p2[1] - p1[1], p2[0] - p1[0]);
+  const len = Math.hypot(p2[0] - p1[0], p2[1] - p1[1]);
+  const sn = toScreen([Math.sin(ang), -Math.cos(ang)]);
+  return `width:${len}px;height:${SLAB}px;transform:translate(${p1[0]}px,${p1[1]}px) rotateZ(${(ang * 180) / Math.PI}deg) rotateX(-90deg);--shade:${sn[0] < 0 ? 26 : 44}%`;
+});
+
+// Records: four sheets over Survey 35, about 2.8x its footprint
+const SW = 150;
+const SH = 164;
+const sheets = [
+  { key: "map", z: 84, title: "Survey map", detail: `${int(s35.parcel.area_map_sqm)} m² polygon` },
+  { key: "ror", z: 124, title: "7/12 record", detail: "Santosh and Meena Apte" },
+  { key: "deeds", z: 164, title: `${s35.deeds.length} sale deeds`, detail: `since ${s35.deeds[0].date.slice(0, 4)}` },
+  {
+    key: "loans",
+    z: 204,
+    title: "EC and CERSAI",
+    detail: `${new Set(s35.charges.filter((ch) => !ch.released).map((ch) => ch.lender)).size} active loan`,
+  },
+];
+// The parcel's shape, enlarged, for the survey map sheet
+const glyphPoly = local.map(([x, y]) => `${f(SW / 2 + (x - c[0]) * 1.55)},${f(SH / 2 + (y - c[1]) * 1.55)}`).join(" ");
+
+const p = s35.risk.probability;
+const verdict = { chance: pct(p), bayana: inr(s35.quote.lattice_inr) };
+const label = `Isometric map of 110 parcels in Jejuri, coloured by risk tier. Survey 35 rises from the map with four records stacked above it: the survey map, the 7/12 record, four sale deeds, and its EC and CERSAI loans. Verdict: ${verdict.chance} chance of a dispute, medium risk, bayana ${verdict.bayana}.`;
+
+---
+
+<figure class="plate" data-plate role="img" aria-label={label}>
+  <div class="plate-stage">
+    <div class="plate-fit" data-fit>
+      <div class="plate-fade" data-fade>
+        <div class="plate-cam">
+          <div
+            class="world"
+            data-world
+            style={`width:${W}px;height:${H}px;--rx:${ROT_X}deg;--rz:${ROT_Z}deg`}
+          >
+            <div class="slab-floor"></div>
+            {slab.map((s) => <div class="slab-side" style={s}></div>)}
+            <svg class="ground" width={W} height={H} viewBox={`0 0 ${W} ${H}`} aria-hidden="true">
+              <defs>
+                <mask id="socket-mask" maskUnits="userSpaceOnUse" x="0" y="0" width={W} height={H}>
+                  <path class="socket-draw" d={socket} pathLength="1"></path>
+                </mask>
+              </defs>
+              <rect class="ground-top" width={W} height={H} rx="3"></rect>
+              {ground.map((g) => <path class={`parcel t-${g.tier}`} d={g.d} style={`--d:${g.delay}ms`}></path>)}
+              <path class="socket-hole" d={socket}></path>
+              <path class="socket" d={socket} mask="url(#socket-mask)"></path>
+              <!-- Cartographic marks, engraved near the south-west corner (the plate's front left) -->
+              <g class="engrave" transform={`translate(${W - 34} ${H - 30})`}>
+                <path d="M0 -14 L5 2 L0 -2 L-5 2 Z"></path>
+                <text x="0" y="14" text-anchor="middle">N</text>
+              </g>
+              <g class="engrave" transform={`translate(${W - 82} ${H - 22})`}>
+                <path class="bar" d={`M0 0 h${-100 * K} M0 -3 v6 M${-100 * K} -3 v6`}></path>
+                <text x={-50 * K} y="-7" text-anchor="middle">100 m</text>
+              </g>
+            </svg>
+
+            <div class="block-pos" style={`left:${f(bx)}px;top:${f(by)}px;width:${f(bw)}px;height:${f(bh)}px`}>
+              <div class="block">
+                {faces.map((fc) => <div class="block-face" style={fc.style}></div>)}
+                <svg class="block-top" width={f(bw)} height={f(bh)} viewBox={`0 0 ${f(bw)} ${f(bh)}`} style={`transform:translateZ(${BLOCK}px)`}>
+                  <path d={blockD}></path>
+                </svg>
+              </div>
+            </div>
+
+            <div class="stack" style={`left:${f(o[0] - SW / 2)}px;top:${f(o[1] - SH / 2)}px;width:${SW}px;height:${SH}px`}>
+              {
+                sheets.map((s, i) => (
+                  <div class="sheet-pos" style={`--z:${s.z}px;--n:${i}`}>
+                    <div class={`sheet sheet-${s.key}`} style={`--i:${i}`}>
+                      <svg viewBox={`0 0 ${SW} ${SH}`} width={SW} height={SH} aria-hidden="true">
+                        {s.key === "map" && (
+                          <g>
+                            <path class="g-faint" d={`M14 ${SH * 0.3} H${SW - 14} M14 ${SH * 0.72} H${SW - 14} M${SW * 0.28} 14 V${SH - 14} M${SW * 0.74} 14 V${SH - 14}`} />
+                            <polygon class="g-shape" points={glyphPoly} />
+                          </g>
+                        )}
+                        {s.key === "ror" && (
+                          <g>
+                            <rect class="g-fill" x="16" y="18" width={SW - 32} height="14" rx="3" />
+                            {[46, 62, 78, 94, 110, 126].map((y) => (
+                              <path class="g-line" d={`M16 ${y} H${SW - 16}`} />
+                            ))}
+                            <path class="g-line" d={`M${SW * 0.42} 40 V${SH - 16}`} />
+                          </g>
+                        )}
+                        {s.key === "deeds" && (
+                          <g>
+                            {[
+                              [24, 0.78],
+                              [44, 0.62],
+                              [64, 0.7],
+                              [84, 0.48],
+                            ].map(([y, w]) => (
+                              <path class="g-stroke" d={`M18 ${y} H${18 + (SW - 36) * w}`} />
+                            ))}
+                            <circle class="g-seal" cx={SW - 38} cy={SH - 36} r="16" />
+                            <circle class="g-seal" cx={SW - 38} cy={SH - 36} r="10" />
+                          </g>
+                        )}
+                        {s.key === "loans" && (
+                          <g>
+                            {[20, 42, 64, 86, 108].map((y, j) => (
+                              <rect class={j === 3 ? "g-hot" : "g-row"} x="16" y={y} width={SW - 32} height="14" rx="3" />
+                            ))}
+                          </g>
+                        )}
+                      </svg>
+                    </div>
+                    <i class="anchor" data-anchor></i>
+                  </div>
+                ))
+              }
+              <i class="anchor anchor-top" data-anchor-top></i>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <svg class="leaders" data-leaders aria-hidden="true">
+    {sheets.map(() => <path pathLength="1"></path>)}
+  </svg>
+  <ol class="callouts" role="list" aria-hidden="true">
+    {
+      sheets.map((s, i) => (
+        <li class="callout" data-callout style={`--i:${i}`}>
+          <span class="callout-title">{s.title}</span>
+          <span class="callout-detail">{s.detail}</span>
+        </li>
+      ))
+    }
+  </ol>
+  <div class="verdict" data-verdict>
+    <p class="verdict-chance"><span class="num">{verdict.chance}</span> chance of a dispute</p>
+    <p class="verdict-row">
+      <span class="tier tier-medium">Medium risk</span>
+      <span class="verdict-bayana">Bayana <span class="num text">{verdict.bayana}</span></span>
+    </p>
+  </div>
+</figure>
+
+<script is:inline>
+  // Fit the fixed-size stage before first paint, so nothing jumps when the module script runs. On phones the plate
+  // (about 770px across at scale 1, with perspective) fits the viewport and may run into the page gutters.
+  (() => {
+    const fig = document.currentScript.previousElementSibling;
+    const vw = document.documentElement.clientWidth;
+    const cap = vw >= 1100 ? 1 : 1.12; // beside the copy, never larger than drawn; stacked, a touch larger
+    fig.style.setProperty("--fit", String(Math.min(cap, vw >= 700 ? fig.clientWidth / 720 : (vw - 4) / 770)));
+  })();
+</script>
+
+<style>
+  /* The stage at scale 1: room for the plate, the records above it and the callouts. --world-y is the plate's centre. */
+  .plate {
+    --stage-w: 720px;
+    --stage-h: 600px;
+    --world-y: 360px;
+    --fit: 1;
+    --spread: 0px;
+    --tx: 0deg;
+    --tz: 0deg;
+    --amber: var(--risk-medium);
+    position: relative;
+    margin: 0;
+  }
+
+  /* The stage keeps its aspect ratio at any width: no layout shift */
+  .plate-stage {
+    position: relative;
+    width: 100%;
+    height: calc(var(--stage-h) * var(--fit));
+  }
+
+  .plate-fit {
+    position: absolute;
+    top: 0;
+    left: 50%;
+    width: var(--stage-w);
+    height: var(--stage-h);
+    margin-left: calc(var(--stage-w) / -2);
+    transform: scale(var(--fit));
+    transform-origin: 50% 0;
+  }
+
+  /* Opacity lives outside the 3D context (opacity on a preserve-3d element would flatten it) */
+  .plate-fade {
+    position: absolute;
+    inset: 0;
+    animation: plate-in var(--dur-3) var(--ease-out) 150ms both;
+  }
+
+  .plate-cam {
+    position: absolute;
+    inset: 0;
+    perspective: 2600px;
+    perspective-origin: 50% 40%;
+  }
+
+  .world {
+    position: absolute;
+    left: 50%;
+    top: var(--world-y);
+    transform-style: preserve-3d;
+    translate: -50% -50%;
+    transform: rotateX(calc(var(--rx) + var(--tx))) rotateZ(calc(var(--rz) + var(--tz)));
+  }
+
+  .plate.is-tilting .world {
+    will-change: transform;
+  }
+
+  .world > *,
+  .block-pos,
+  .block,
+  .stack,
+  .sheet-pos {
+    position: absolute;
+    transform-style: preserve-3d;
+  }
+
+  /* The slab: a floor 16px down that casts the plate's shadow, and four edges */
+  .slab-floor {
+    inset: 0;
+    border-radius: 3px;
+    background: var(--bg-deep);
+    box-shadow: 0 0 0 1px var(--line), 0 40px 80px -10px rgb(0 0 0 / 0.55);
+    transform: translateZ(-16px);
+  }
+
+  /* On paper the medium-tier ink is a dark brown, chosen for text; the block keeps a lit amber */
+  :global([data-theme="light"]) .plate {
+    --amber: color-mix(in oklab, var(--risk-medium) 40%, #f2b33d);
+  }
+
+  :global([data-theme="light"]) .slab-floor {
+    box-shadow: 0 0 0 1px var(--line), 0 40px 70px -14px rgb(23 20 16 / 0.22);
+  }
+
+  .slab-side {
+    top: 0;
+    left: 0;
+    transform-origin: 0 0;
+    background: color-mix(in oklab, var(--surface-3), #000 var(--shade));
+    box-shadow: inset 0 1px 0 var(--line-2);
+  }
+
+  :global([data-theme="light"]) .slab-side {
+    background: color-mix(in oklab, var(--bg-deep), #6b5e4d calc(var(--shade) * 0.6));
+  }
+
+  .ground {
+    top: 0;
+    left: 0;
+    overflow: visible;
+  }
+
+  .ground-top {
+    fill: var(--surface);
+    stroke: var(--line-2);
+    stroke-width: 1;
+  }
+
+  .parcel {
+    stroke: var(--line-2);
+    stroke-width: 0.75;
+    stroke-linejoin: round;
+    vector-effect: non-scaling-stroke;
+    transform-box: fill-box;
+    transform-origin: center;
+    animation: parcel-in 420ms var(--ease-out) calc(380ms + var(--d)) both;
+  }
+
+  .t-low {
+    fill: color-mix(in oklab, var(--risk-low) 34%, var(--surface));
+  }
+  .t-medium {
+    fill: color-mix(in oklab, var(--risk-medium) 34%, var(--surface));
+  }
+  .t-high {
+    fill: color-mix(in oklab, var(--risk-high) 36%, var(--surface));
+  }
+  .t-unclear {
+    fill: color-mix(in oklab, var(--risk-unclear) 26%, var(--surface));
+  }
+
+  .socket-hole {
+    fill: var(--bg-deep);
+  }
+
+  .socket {
+    fill: none;
+    stroke: var(--text-3);
+    stroke-width: 1;
+    stroke-dasharray: 3 3;
+  }
+
+  .socket-draw {
+    fill: none;
+    stroke: #fff;
+    stroke-width: 4;
+    stroke-dasharray: 1;
+    stroke-dashoffset: 1;
+    animation: draw 420ms var(--ease-in-out) 1000ms both;
+  }
+
+  .engrave {
+    fill: var(--text-4);
+    font-family: var(--font-sans);
+    font-size: 9px;
+    font-weight: 500;
+    letter-spacing: 0.04em;
+  }
+
+  .engrave .bar {
+    fill: none;
+    stroke: var(--text-4);
+    stroke-width: 1;
+  }
+
+  /* Survey 35: a prism that extrudes out of its socket */
+  .block {
+    inset: 0;
+    transform-origin: 0 0;
+    animation: extrude 560ms var(--ease-spring) 1250ms both;
+  }
+
+  .block-face {
+    position: absolute;
+    top: 0;
+    left: 0;
+    transform-origin: 0 0;
+    background: color-mix(in oklab, var(--amber), #000 var(--shade));
+    box-shadow: inset 0 0 0 0.5px rgb(0 0 0 / 0.25);
+  }
+
+  .block-top {
+    position: absolute;
+    top: 0;
+    left: 0;
+    overflow: visible;
+  }
+
+  .block-top path {
+    fill: color-mix(in oklab, var(--amber) 88%, var(--surface));
+    stroke: var(--text);
+    stroke-width: 1;
+    stroke-linejoin: round;
+  }
+
+  /* Records: translucent sheets, stacked over Survey 35; the scroll spread widens the gaps */
+  .stack {
+    pointer-events: none;
+  }
+
+  .sheet-pos {
+    inset: 0;
+    transform: translateZ(calc(var(--z) + var(--n) * var(--spread)));
+  }
+
+  .sheet {
+    position: absolute;
+    inset: 0;
+    border: 1px solid var(--line-3);
+    border-radius: 10px;
+    background: color-mix(in oklab, var(--surface-2) 80%, transparent);
+    box-shadow: inset 0 1px 0 var(--edge-light);
+    animation: sheet-in 480ms var(--ease-spring) calc(1480ms + var(--i) * 120ms) both;
+  }
+
+  :global([data-theme="light"]) .sheet {
+    background: color-mix(in oklab, var(--surface-2) 74%, transparent);
+  }
+
+  .sheet svg {
+    display: block;
+  }
+
+  .g-faint {
+    stroke: var(--line-2);
+    stroke-width: 1;
+    fill: none;
+  }
+  .g-shape {
+    fill: color-mix(in oklab, var(--amber) 22%, transparent);
+    stroke: var(--text-2);
+    stroke-width: 1.25;
+    stroke-linejoin: round;
+  }
+  .g-line {
+    stroke: var(--line-3);
+    stroke-width: 1;
+  }
+  .g-fill {
+    fill: var(--line-2);
+  }
+  .g-stroke {
+    stroke: var(--text-4);
+    stroke-width: 3;
+    stroke-linecap: round;
+  }
+  .g-seal {
+    fill: none;
+    stroke: var(--text-3);
+    stroke-width: 1.25;
+  }
+  .g-row {
+    fill: var(--line);
+    stroke: var(--line-2);
+  }
+  .g-hot {
+    fill: color-mix(in oklab, var(--amber) 30%, transparent);
+    stroke: var(--amber);
+  }
+
+  /* The sheet corner that lands rightmost on screen (the plane is turned 137°) */
+  .anchor {
+    position: absolute;
+    left: 0;
+    top: 0;
+    width: 1px;
+    height: 1px;
+  }
+
+  .anchor-top {
+    left: 50%;
+    top: 50%;
+    transform: translateZ(calc(214px + 3 * var(--spread)));
+  }
+
+  /* Flat callouts and leader lines, placed by the script from the anchors */
+  .leaders,
+  .callouts {
+    display: none;
+  }
+
+  .leaders {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    overflow: visible;
+    pointer-events: none;
+  }
+
+  .leaders path {
+    fill: none;
+    stroke: var(--text-4);
+    stroke-width: 1;
+    stroke-dasharray: 1;
+    stroke-dashoffset: 1;
+    animation: draw 360ms var(--ease-out) calc(2050ms + var(--i, 0) * 70ms) both;
+  }
+
+  .callouts {
+    position: absolute;
+    inset: 0;
+    margin: 0;
+    pointer-events: none;
+  }
+
+  .callout {
+    position: absolute;
+    top: 0;
+    left: 0;
+    display: grid;
+    gap: 1px;
+    font-size: var(--text-label);
+    line-height: 1.25;
+    white-space: nowrap;
+    translate: var(--x, 0) var(--y, 0);
+    animation: callout-in 360ms var(--ease-out) calc(2150ms + var(--i) * 70ms) both;
+  }
+
+  .callout::before {
+    content: "";
+    position: absolute;
+    top: 50%;
+    left: -12px;
+    width: 5px;
+    height: 5px;
+    margin-top: -2.5px;
+    border-radius: 50%;
+    background: var(--text-3);
+  }
+
+  .callout-title {
+    color: var(--text);
+    font-weight: 500;
+  }
+
+  .callout-detail {
+    color: var(--text-3);
+  }
+
+  .verdict {
+    display: grid;
+    gap: var(--s-2);
+    width: fit-content;
+    margin: var(--s-4) auto 0;
+    padding: var(--s-3) var(--s-4) var(--s-3);
+    border: 1px solid var(--line-2);
+    border-radius: var(--r-md);
+    background: var(--surface);
+    box-shadow: var(--shadow-2);
+    animation: verdict-in 440ms var(--ease-spring) 2350ms both;
+  }
+
+  .verdict p {
+    margin: 0;
+  }
+
+  .verdict-chance {
+    color: var(--text);
+    font-size: var(--text-small);
+    font-weight: 500;
+    line-height: 1.3;
+  }
+
+  .verdict-chance .num {
+    font-size: 1.5rem;
+    font-stretch: var(--stretch-display);
+    letter-spacing: -0.03em;
+  }
+
+  .verdict-row {
+    display: flex;
+    align-items: center;
+    gap: var(--s-3);
+    color: var(--text-3);
+    font-size: var(--text-label);
+  }
+
+  /* With the script, on wider screens: labels, leaders and the verdict float by the stack */
+  /* Phones: no callouts, so the stage crops to the plate and its records */
+  @media (max-width: 699px) {
+    .plate {
+      --stage-h: 470px;
+      --world-y: 250px;
+    }
+  }
+
+  @media (min-width: 700px) {
+    :global(.js) .plate.is-placed .leaders,
+    :global(.js) .plate.is-placed .callouts {
+      display: block;
+    }
+    :global(.js) .plate.is-placed .verdict {
+      position: absolute;
+      top: 0;
+      left: 0;
+      margin: 0;
+      translate: var(--x, 0) var(--y, 0);
+    }
+  }
+
+  @keyframes plate-in {
+    from {
+      opacity: 0;
+      transform: translateY(24px);
+    }
+  }
+
+  @keyframes parcel-in {
+    from {
+      opacity: 0;
+      transform: scale(0.9);
+    }
+  }
+
+  @keyframes draw {
+    to {
+      stroke-dashoffset: 0;
+    }
+  }
+
+  @keyframes extrude {
+    from {
+      transform: scaleZ(0.02);
+    }
+    to {
+      transform: scaleZ(1);
+    }
+  }
+
+  @keyframes sheet-in {
+    from {
+      opacity: 0;
+      transform: translateZ(120px);
+    }
+  }
+
+  @keyframes callout-in {
+    from {
+      opacity: 0;
+      transform: translateX(-6px);
+    }
+  }
+
+  @keyframes verdict-in {
+    from {
+      opacity: 0;
+      transform: translateY(8px) scale(0.94);
+    }
+  }
+</style>
+
+<script>
+  import { reducedMotion } from "../../lib/motion";
+
+  const fig = document.querySelector<HTMLElement>("[data-plate]")!;
+  const fade = fig.querySelector<HTMLElement>("[data-fade]")!;
+  const anchors = [...fig.querySelectorAll<HTMLElement>("[data-anchor]")];
+  const top = fig.querySelector<HTMLElement>("[data-anchor-top]")!;
+  const labels = [...fig.querySelectorAll<HTMLElement>("[data-callout]")];
+  const lines = [...fig.querySelectorAll<SVGPathElement>("[data-leaders] path")];
+  const verdict = fig.querySelector<HTMLElement>("[data-verdict]")!;
+  const wide = matchMedia("(min-width: 700px)");
+
+  lines.forEach((l, i) => l.style.setProperty("--i", String(i)));
+
+  const fit = () => {
+    const vw = document.documentElement.clientWidth;
+    const w = wide.matches ? fig.clientWidth / 720 : (vw - 4) / 770;
+    fig.style.setProperty("--fit", String(Math.min(vw >= 1100 ? 1 : 1.12, w)));
+  };
+
+  // Place the flat labels from where the sheets' corners land on screen. Labels keep a minimum gap and fan out.
+  const GAP = 46;
+  const place = () => {
+    if (!wide.matches) {
+      fig.classList.remove("is-placed");
+      return;
+    }
+    const box = fig.getBoundingClientRect();
+    const pts = anchors.map((a) => {
+      const r = a.getBoundingClientRect();
+      return [r.left - box.left, r.top - box.top];
+    });
+    const x0 = Math.max(...pts.map((p) => p[0])) + 44;
+    // Bottom sheet first: spread label rows upward from the lowest anchor, keeping at least GAP between them
+    const ys: number[] = [];
+    pts.forEach((p, i) => (ys[i] = i === 0 ? p[1] : Math.min(p[1], ys[i - 1] - GAP)));
+    const shift = (pts.reduce((a, p) => a + p[1], 0) - ys.reduce((a, y) => a + y, 0)) / pts.length / 2;
+    labels.forEach((l, i) => {
+      const y = ys[i] + shift;
+      l.style.setProperty("--x", `${x0.toFixed(1)}px`);
+      l.style.setProperty("--y", `${(y - l.offsetHeight / 2).toFixed(1)}px`);
+      const [ax, ay] = pts[i];
+      const knee = ax + 14;
+      lines[i].setAttribute("d", `M${ax.toFixed(1)} ${ay.toFixed(1)}H${knee.toFixed(1)}L${(x0 - 16).toFixed(1)} ${y.toFixed(1)}`);
+    });
+    const t = top.getBoundingClientRect();
+    verdict.style.setProperty("--x", `${(t.left - box.left - verdict.offsetWidth / 2).toFixed(1)}px`);
+    verdict.style.setProperty("--y", `${(t.top - box.top - verdict.offsetHeight - 18).toFixed(1)}px`);
+    fig.classList.add("is-placed");
+  };
+
+  const relayout = () => {
+    fit();
+    place();
+  };
+  new ResizeObserver(relayout).observe(fig);
+  wide.addEventListener("change", relayout);
+  document.fonts?.ready.then(place);
+
+  if (!reducedMotion()) {
+    // Pointer tilt: ±3° on X and ±4° on Z, smoothed, easing back to rest on leave. No idle animation.
+    const hero = fig.closest("section") ?? fig;
+    const goal = { x: 0, z: 0 };
+    const cur = { x: 0, z: 0 };
+    let raf = 0;
+    const step = () => {
+      cur.x += (goal.x - cur.x) * 0.08;
+      cur.z += (goal.z - cur.z) * 0.08;
+      fig.style.setProperty("--tx", `${cur.x.toFixed(3)}deg`);
+      fig.style.setProperty("--tz", `${cur.z.toFixed(3)}deg`);
+      place();
+      if (Math.abs(goal.x - cur.x) + Math.abs(goal.z - cur.z) > 0.01) raf = requestAnimationFrame(step);
+      else {
+        raf = 0;
+        if (goal.x === 0 && goal.z === 0) fig.classList.remove("is-tilting");
+      }
+    };
+    const kick = () => {
+      if (!raf) raf = requestAnimationFrame(step);
+    };
+    if (matchMedia("(hover: hover)").matches) {
+      hero.addEventListener("pointermove", (e) => {
+        const r = (hero as HTMLElement).getBoundingClientRect();
+        goal.x = (0.5 - (e.clientY - r.top) / r.height) * 6;
+        goal.z = ((e.clientX - r.left) / r.width - 0.5) * 8;
+        fig.classList.add("is-tilting");
+        kick();
+      });
+      hero.addEventListener("pointerleave", () => {
+        goal.x = goal.z = 0;
+        kick();
+      });
+    }
+
+    // Scroll exit: the records spread apart and the plate dims while the hero leaves. Listens only while visible.
+    let ticking = false;
+    const onScroll = () => {
+      if (ticking) return;
+      ticking = true;
+      requestAnimationFrame(() => {
+        ticking = false;
+        const h = (hero as HTMLElement).offsetHeight;
+        const k = Math.min(1, Math.max(0, scrollY / (h * 0.8)));
+        fig.style.setProperty("--spread", `${(k * 40).toFixed(1)}px`);
+        fade.style.opacity = String(1 - 0.4 * k);
+        place();
+      });
+    };
+    new IntersectionObserver(([e]) => {
+      if (e.isIntersecting) addEventListener("scroll", onScroll, { passive: true });
+      else removeEventListener("scroll", onScroll);
+    }).observe(hero);
+  }
+</script>
