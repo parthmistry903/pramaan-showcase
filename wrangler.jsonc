@@ -1,0 +1,6 @@
+// Static-assets Worker: Cloudflare Workers Builds runs `npm run build`, then `npx wrangler deploy`.
+{
+  "name": "pramaan-showcase",
+  "compatibility_date": "2026-12-01",
+  "assets": { "directory": "./dist" }
+}
