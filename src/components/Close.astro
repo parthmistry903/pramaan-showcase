@@ -190,4 +190,14 @@ import { APP, CODESPACES, GITHUB_PROFILE, LINKEDIN, PORTFOLIO, REPO } from "../l
   const panel = document.querySelector<HTMLElement>("[data-close]")!;
   if (reducedMotion()) panel.classList.add("is-on");
   else onceInView(panel, () => panel.classList.add("is-on"), 0.35);
+
+  // Cloudflare Pages ignores Range requests, so the browser can't seek a streamed mp4.
+  // Load the 2.5 MB clip into memory on first play; seeking then works locally.
+  const video = panel.querySelector("video")!;
+  video.addEventListener("play", async () => {
+    video.pause();
+    const blob = await (await fetch("/media/demo.mp4")).blob();
+    video.src = URL.createObjectURL(blob);
+    await video.play();
+  }, { once: true });
 </script>
