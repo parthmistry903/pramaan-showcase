@@ -62,6 +62,6 @@ npm run build && npx wrangler pages deploy dist --project-name pramaan-showcase 
 
 A project by [Parth Mistry](https://code.parthmistry.me) ·
 [GitHub](https://github.com/parthmistry903) ·
-[LinkedIn](https://www.linkedin.com/in/parth-mistry-771064329)
+[LinkedIn](https://www.linkedin.com/in/parthmistry-code)
 
 Pramaan is an academic decision-support prototype, not legal advice. Every record is synthetic and every rupee virtual.
