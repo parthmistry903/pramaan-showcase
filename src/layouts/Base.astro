@@ -66,6 +66,8 @@ const ogImage = new URL("/og.png", Astro.site);
     <script>
       import { initReveal } from "../lib/motion";
       initReveal();
+      // Visit counter, only on the live address
+      if (location.hostname === "pramaan-story.parthmistry.me") document.head.append(Object.assign(document.createElement("script"), { src: "/v/v.js", async: true }));
     </script>
   </body>
 </html>
