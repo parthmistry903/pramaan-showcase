@@ -53,7 +53,7 @@ import { APP, CODESPACES, GITHUB_PROFILE, LINKEDIN, PORTFOLIO, REPO } from "../l
           </video>
         </div>
         <figcaption class="caption">
-          The guided demo, filmed by Playwright against the live stack. 57 seconds, no sound.
+          The guided demo, filmed by Playwright against the live stack. 2 min 35 s, no sound.
         </figcaption>
       </figure>
 
@@ -192,7 +192,7 @@ import { APP, CODESPACES, GITHUB_PROFILE, LINKEDIN, PORTFOLIO, REPO } from "../l
   else onceInView(panel, () => panel.classList.add("is-on"), 0.35);
 
   // Cloudflare Pages ignores Range requests, so the browser can't seek a streamed mp4.
-  // Load the 2.5 MB clip into memory on first play; seeking then works locally.
+  // Load the 11.6 MB clip into memory on first play; seeking then works locally.
   const video = panel.querySelector("video")!;
   video.addEventListener("play", async () => {
     video.pause();
