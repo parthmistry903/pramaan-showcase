@@ -42,19 +42,9 @@ headless Chrome.
 
 ## Deploy
 
-Cloudflare Pages:
-
-| Setting | Value |
-| --- | --- |
-| Build command | `npm run build` |
-| Output directory | `dist` |
-| Environment | `NODE_VERSION` = `22` (or newer) |
-
-It is deployed by direct upload:
-
-```bash
-npm run build && npx wrangler pages deploy dist --project-name pramaan-showcase --branch main
-```
+A Cloudflare Worker with static assets, connected to this repository: every push to `main` runs `npm run build` and
+`npx wrangler deploy`. `worker/index.js` answers `/media/*` only. It adds HTTP range support, which static assets lack
+and browsers need to seek the demo video.
 
 `public/_headers` sets caching and security headers. Change `site` in `astro.config.mjs` if the domain changes.
 

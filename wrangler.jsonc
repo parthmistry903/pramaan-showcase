@@ -1,6 +1,8 @@
-// Static-assets Worker: Cloudflare Workers Builds runs `npm run build`, then `npx wrangler deploy`.
+// Cloudflare Workers Builds runs `npm run build`, then `npx wrangler deploy`, on every push to main.
+// The Worker only answers /media/*, so the video can be seeked. Everything else is a plain static asset.
 {
   "name": "pramaan-showcase",
+  "main": "./worker/index.js",
   "compatibility_date": "2026-12-01",
-  "assets": { "directory": "./dist" }
+  "assets": { "directory": "./dist", "binding": "ASSETS", "run_worker_first": ["/media/*"] }
 }
